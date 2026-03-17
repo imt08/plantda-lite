@@ -1,0 +1,39 @@
+# Data (download via Kaggle)
+data/
+*.zip
+
+# Checkpoints (too large for git)
+checkpoints/
+*.pth
+*.pt
+*.ckpt
+
+# Results (push selectively)
+results/
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+env/
+venv/
+.venv/
+
+# Jupyter
+.ipynb_checkpoints/
+*.ipynb_checkpoints
+
+# IDE
+.vscode/
+.idea/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+wandb/
+runs/
