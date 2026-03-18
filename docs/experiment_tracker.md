@@ -214,6 +214,8 @@ Complete ablation matrix:
 - [✅] Checkpoints backed up
 - [✅] Instance destroyed
 
+**Day 2 Cost:** ~$2.00
+
 ---
 
 ## Day 3: March 20
