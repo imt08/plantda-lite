@@ -1,7 +1,7 @@
 # Experiment Tracker
 
-**Last Updated:** 2026-03-18 (evening)
-**Current Phase:** Day 1 - Baseline Training In Progress
+**Last Updated:** 2026-03-18 (night)
+**Current Phase:** Day 1 Complete ✅ — Ready for Day 2
 
 ---
 
@@ -66,8 +66,8 @@ python src/train.py --model ghostnet --epochs 50
 | Model | Status | PV Val Acc | Training Time | Checkpoint Saved |
 |-------|--------|------------|---------------|------------------|
 | MobileNetV3-Small | [✅] | 99.89% | 40 min (40 epochs) | [✅] |
-| ShuffleNetV2 | [🔄] | - | - | [🔄] |
-| GhostNet | [ ] | - | - | [ ] |
+| ShuffleNetV2 | [✅] | 99.84% | 36 min (36 epochs) | [✅] |
+| GhostNet | [✅] | 99.66% | 62 min (50 epochs) | [✅] |
 
 ### 🚀 GPU: Zero-Shot PlantDoc Evaluation
 After baselines complete, evaluate on PlantDoc:
@@ -80,23 +80,22 @@ python src/evaluate.py --checkpoint checkpoints/ghostnet_best.pth --dataset plan
 
 | Model | Status | PlantDoc Acc | Notes |
 |-------|--------|--------------|-------|
-| MobileNetV3-Small | [ ] | - | |
-| ShuffleNetV2 | [ ] | - | |
-| GhostNet | [ ] | - | |
+| MobileNetV3-Small | [✅] | 19.07% | |
+| ShuffleNetV2 | [✅] | 22.03% | **Best baseline** |
+| GhostNet | [✅] | 9.75% | |
 
-**Best baseline model:** _____________ (use this for SimAM experiments)
+**Best baseline model:** ShuffleNetV2 (22.03% PlantDoc)
 
 ### 🚀 GPU: SimAM Experiments
 After identifying best baseline:
 
 ```bash
-python src/train.py --model mobilenetv3_small --use_simam --epochs 50
-# Or whichever was the best baseline
+python src/train.py --model shufflenetv2 --use_simam --epochs 50
 ```
 
 | Model | Status | PV Val Acc | PD Zero-Shot | Improvement |
 |-------|--------|------------|--------------|-------------|
-| Best + SimAM | [ ] | - | - | - |
+| ShuffleNetV2 + SimAM | [✅] | 99.87% | 22.46% | +0.43% |
 
 ### 🚀 GPU: Background Segmentation (Evening/Overnight)
 ```bash
@@ -105,8 +104,8 @@ python src/segment_backgrounds.py
 
 | Task | Status | Notes |
 |------|--------|-------|
-| Run segmentation | [ ] | Script ready: `python src/segment_backgrounds.py` |
-| Masks saved | [ ] | Output: data/plantvillage_masks/ (~18 min on A100) |
+| Run segmentation | [✅] | Completed in ~10 min on A100 |
+| Masks saved | [❌] | Skipped — will re-run on Day 2 (faster than storing/restoring) |
 
 ### 🚀 GPU: Before Destroying Instance
 ```bash
@@ -125,9 +124,11 @@ rclone copy checkpoints/ gdrive:plantda-lite/checkpoints/
 git status  # Should be clean
 ```
 
-- [ ] Results committed and pushed
-- [ ] Checkpoints backed up
-- [ ] Instance destroyed
+- [✅] Results committed and pushed
+- [✅] Checkpoints backed up
+- [✅] Instance destroyed
+
+**Day 1 Cost:** ~$3.00 (under budget!)
 
 ---
 
@@ -151,9 +152,10 @@ rclone copy gdrive:plantda-lite/checkpoints/ checkpoints/
 
 ### 🚀 GPU: Augmentation Experiments
 ```bash
-python src/train.py --model <BEST_MODEL> --use_simam --use_randaugment --epochs 50
-python src/train.py --model <BEST_MODEL> --use_simam --use_cutmix --epochs 50
-python src/train.py --model <BEST_MODEL> --use_simam --use_randaugment --use_cutmix --epochs 50
+python src/train.py --model shufflenetv2 --use_simam --use_randaugment --epochs 50
+python src/train.py --model shufflenetv2 --use_simam --use_cutmix --epochs 50
+python src/train.py --model shufflenetv2 --use_simam --use_randaugment --use_cutmix --epochs 50
+python src/train.py --model shufflenetv2 --use_simam --use_bgswap --epochs 50
 ```
 
 | Experiment | Status | PV Val Acc | PD Zero-Shot |
@@ -164,14 +166,14 @@ python src/train.py --model <BEST_MODEL> --use_simam --use_randaugment --use_cut
 | Best + SimAM + BgSwap | [ ] | - | - |
 
 ### 🖥️ LOCAL: Implement MMD Loss (if not done)
-- [ ] Write MMD loss module in src/losses.py
-- [ ] Test locally with debug mode
-- [ ] Push to GitHub
+- [✅] Write MMD loss module in src/losses.py
+- [✅] Test locally with debug mode
+- [✅] Push to GitHub
 
 ### 🚀 GPU: MMD Domain Adaptation
 ```bash
-python src/train.py --model <BEST_MODEL> --use_simam --use_mmd --epochs 50
-python src/train.py --model <BEST_MODEL> --use_simam --use_randaugment --use_cutmix --use_mmd --epochs 50
+python src/train.py --model shufflenetv2 --use_simam --use_mmd --epochs 50
+python src/train.py --model shufflenetv2 --use_simam --use_randaugment --use_cutmix --use_mmd --epochs 50
 ```
 
 | Experiment | Status | PV Val Acc | PD Zero-Shot |
@@ -246,9 +248,10 @@ python src/visualize.py --checkpoint checkpoints/full_model_best.pth --output re
 
 | Model | Params | PV Acc | PD Acc | PD+TTA |
 |-------|--------|--------|--------|--------|
-| MobileNetV3-Small (baseline) | 1.5M | - | - | - |
-| ShuffleNetV2 (baseline) | 1.8M | - | - | - |
-| GhostNet (baseline) | 3.9M | - | - | - |
+| MobileNetV3-Small (baseline) | 1.56M | 99.89% | 19.07% | - |
+| ShuffleNetV2 (baseline) | 1.80M | 99.84% | 22.03% | - |
+| GhostNet (baseline) | 3.95M | 99.66% | 9.75% | - |
+| ShuffleNetV2 + SimAM | 1.80M | 99.87% | 22.46% | - |
 | Ours (full model) | - | - | - | - |
 | RTR_Lite_MobileNetV2 (SOTA) | ~3.5M | - | 82% | - |
 
@@ -275,9 +278,12 @@ python src/visualize.py --checkpoint checkpoints/full_model_best.pth --output re
 - PyTorch installed in /venv/main (use `alias python=/venv/main/bin/python`)
 - PlantVillage: 169K .JPG images in data/plantvillage/
 - PlantDoc: 2576 images in data/plantdoc/
-- Baseline training started: MobileNetV3-Small showing 97.82% val acc at epoch 2 (~1 min/epoch)
-- MobileNetV3-Small baseline DONE: 99.89% val acc, 40 epochs, 40 min
 - PlantVillage has 169K images (augmented version of 54K originals — rotations/flips included)
+- **All 3 baselines trained:** MobileNetV3 (99.89%), ShuffleNetV2 (99.84%), GhostNet (99.66%)
+- **PlantDoc zero-shot results:** ShuffleNetV2 best at 22.03%, followed by MobileNetV3 (19.07%), GhostNet (9.75%)
+- **SimAM experiment:** ShuffleNetV2+SimAM achieved 22.46% PD (+0.43% improvement)
+- Background segmentation tested: ~10 min on A100 (decided not to store masks, will re-run Day 2)
+- **Day 1 complete!** Total cost: ~$3.00 (under budget estimate of $6.35)
 
 ### March 19
 (Add notes here)
