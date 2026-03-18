@@ -4,6 +4,7 @@ data/
 
 # Checkpoints (too large for git)
 checkpoints/
+previous_checkpoints/
 *.pth
 *.pt
 *.ckpt

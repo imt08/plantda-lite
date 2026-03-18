@@ -138,6 +138,17 @@ git status  # Should be clean
 ```bash
 git clone https://github.com/imt08/plantda-lite.git /workspace/plantda-lite
 cd /workspace/plantda-lite
+
+# Configure Kaggle credentials (required for dataset download)
+# Option A: Copy from local machine (run from YOUR LOCAL MACHINE):
+#   scp -P <PORT> ~/.kaggle/kaggle.json root@<IP>:~/.kaggle/kaggle.json
+#
+# Option B: Paste token manually on the server:
+#   Get token from: kaggle.com -> Account -> API -> Create New Token
+mkdir -p ~/.kaggle
+echo '{"username":"YOUR_USERNAME","key":"YOUR_KAGGLE_KEY"}' > ~/.kaggle/kaggle.json
+chmod 600 ~/.kaggle/kaggle.json
+
 ./setup.sh
 
 # Restore checkpoints from Google Drive
