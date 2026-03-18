@@ -38,8 +38,8 @@ except ImportError:
     )
 
 
-def get_train_transforms(use_randaugment: bool = False) -> transforms.Compose:
-    """Get training transforms with optional RandAugment."""
+def get_train_transforms(use_randaugment: bool = False, use_bgswap: bool = False) -> transforms.Compose:
+    """Get training transforms with optional RandAugment and background swap."""
     transform_list = [
         transforms.Resize((IMAGE_SIZE, IMAGE_SIZE)),
         transforms.RandomHorizontalFlip(),
@@ -50,6 +50,10 @@ def get_train_transforms(use_randaugment: bool = False) -> transforms.Compose:
     if use_randaugment:
         from augmentations import get_randaugment
         transform_list.append(get_randaugment())
+
+    if use_bgswap:
+        from augmentations import BackgroundSwapTransform
+        transform_list.append(BackgroundSwapTransform())
 
     transform_list.extend([
         transforms.ToTensor(),
@@ -157,6 +161,7 @@ def get_plantvillage_loaders(
     batch_size: int = BATCH_SIZE,
     num_workers: int = NUM_WORKERS,
     use_randaugment: bool = False,
+    use_bgswap: bool = False,
     debug: bool = False,
 ) -> Tuple[DataLoader, DataLoader]:
     """
@@ -173,7 +178,7 @@ def get_plantvillage_loaders(
     """
     # Create full dataset
     full_dataset = PlantVillageDataset(
-        transform=get_train_transforms(use_randaugment),
+        transform=get_train_transforms(use_randaugment, use_bgswap),
         split="train"
     )
 

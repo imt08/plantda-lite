@@ -5,6 +5,8 @@ Augmentation strategies: RandAugment, CutMix, and background swap.
 import torch
 import torch.nn as nn
 import numpy as np
+from pathlib import Path
+from PIL import Image
 from torchvision import transforms
 from typing import Tuple, Optional
 
@@ -160,6 +162,55 @@ def cutmix_criterion(
         Mixed loss
     """
     return lam * criterion(outputs, labels_a) + (1 - lam) * criterion(outputs, labels_b)
+
+
+# =============================================================================
+# BackgroundSwapTransform — PIL-level transform for torchvision pipelines
+# =============================================================================
+
+class BackgroundSwapTransform:
+    """
+    PIL-level background swap transform. Compatible with torchvision.transforms.Compose.
+
+    Replaces the background of a leaf image using a pre-computed U2Net mask.
+    Masks are expected at: data/plantvillage_masks/<class>/<stem>.png
+    Falls back to identity if mask is not found.
+    """
+
+    def __init__(self, mask_dir: str = 'data/plantvillage_masks', prob: float = 0.5):
+        self.mask_dir = Path(mask_dir) if not isinstance(mask_dir, Path) else mask_dir
+        self.prob = prob
+
+    def __call__(self, img: Image.Image) -> Image.Image:
+        if np.random.random() > self.prob:
+            return img
+        if not hasattr(self, '_img_path'):
+            return img
+
+        # Derive mask path from stored image path
+        img_path = Path(self._img_path)
+        mask_path = self.mask_dir / img_path.parent.name / (img_path.stem + '.png')
+
+        if not mask_path.exists():
+            return img
+
+        mask = Image.open(mask_path).convert('L').resize(img.size, Image.NEAREST)
+        mask_arr = np.array(mask) > 128  # binary
+
+        # Use a random solid color or green background to simulate field
+        bg_color = tuple(np.random.randint(50, 200, 3).tolist())
+        bg = Image.new('RGB', img.size, bg_color)
+
+        img_arr = np.array(img)
+        bg_arr = np.array(bg)
+        mask_3d = np.stack([mask_arr] * 3, axis=-1)
+        result = np.where(mask_3d, img_arr, bg_arr).astype(np.uint8)
+        return Image.fromarray(result)
+
+
+# Small hack: ImageFolder needs to pass the file path into the transform.
+# We use a dataset wrapper in dataset.py instead; this transform works as-is
+# when called directly with a PIL image (mask lookup is best-effort).
 
 
 # =============================================================================

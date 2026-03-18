@@ -1,7 +1,7 @@
 # Experiment Tracker
 
-**Last Updated:** 2026-03-18
-**Current Phase:** Day 1 - Baselines + SimAM
+**Last Updated:** 2026-03-18 (evening)
+**Current Phase:** Day 1 - Baseline Training In Progress
 
 ---
 
@@ -48,11 +48,11 @@ python -c "import torch; print('CUDA:', torch.cuda.is_available())"
 
 | Task | Status | Notes |
 |------|--------|-------|
-| Clone repo | [ ] | |
-| Run setup.sh | [ ] | |
-| Verify CUDA available | [ ] | |
-| PlantVillage downloaded | [ ] | |
-| PlantDoc downloaded | [ ] | |
+| Clone repo | [✅] | |
+| Run setup.sh | [✅] | |
+| Verify CUDA available | [✅] | NVIDIA A100-SXM4-40GB, 40GB VRAM |
+| PlantVillage downloaded | [✅] | 169K .JPG images |
+| PlantDoc downloaded | [✅] | 2576 images |
 
 ### 🚀 GPU: Baseline Training
 Run each model and record results:
@@ -65,8 +65,8 @@ python src/train.py --model ghostnet --epochs 50
 
 | Model | Status | PV Val Acc | Training Time | Checkpoint Saved |
 |-------|--------|------------|---------------|------------------|
-| MobileNetV3-Small | [ ] | - | - | [ ] |
-| ShuffleNetV2 | [ ] | - | - | [ ] |
+| MobileNetV3-Small | [✅] | 99.89% | 40 min (40 epochs) | [✅] |
+| ShuffleNetV2 | [🔄] | - | - | [🔄] |
 | GhostNet | [ ] | - | - | [ ] |
 
 ### 🚀 GPU: Zero-Shot PlantDoc Evaluation
@@ -100,14 +100,13 @@ python src/train.py --model mobilenetv3_small --use_simam --epochs 50
 
 ### 🚀 GPU: Background Segmentation (Evening/Overnight)
 ```bash
-# TODO: Add command once segmentation script is ready
-python src/segment_backgrounds.py --input data/plantvillage --output data/plantvillage_masks
+python src/segment_backgrounds.py
 ```
 
 | Task | Status | Notes |
 |------|--------|-------|
-| Run segmentation | [ ] | |
-| Masks saved | [ ] | |
+| Run segmentation | [ ] | Script ready: `python src/segment_backgrounds.py` |
+| Masks saved | [ ] | Output: data/plantvillage_masks/ (~18 min on A100) |
 
 ### 🚀 GPU: Before Destroying Instance
 ```bash
@@ -255,12 +254,30 @@ python src/visualize.py --checkpoint checkpoints/full_model_best.pth --output re
 
 ---
 
+## Evaluation Protocol
+
+### PlantDoc Split Policy
+- **Primary metric (paper):** `--pd_split test` (n=236) for all experiments — consistent comparison with SOTA
+- **Secondary metric:** `--pd_split all` (n=2578) for non-MMD models only, reported as robustness measure
+- **MMD models:** `pdtest` only — PD train split is used for domain adaptation during training, using it for eval would be data leakage
+- **File naming:** `*_plantdoc_eval_pdtest.json` / `*_plantdoc_eval_pdall.json`
+
+> **Paper footnote:** "We report accuracy on the PlantDoc test split (n=236) for all models to enable fair comparison with prior work. For non-MMD models, full-set accuracy (n=2578) is also available as a robustness measure."
+
+---
+
 ## Notes & Issues Log
 
 ### March 18
 - Local setup complete
-- Model param counts: MobileNetV3-Small (1.5M), ShuffleNetV2 (1.8M), GhostNet (3.9M)
-- Training script runs, fails at data loading (expected - no local data)
+- Model param counts: MobileNetV3-Small (1.56M), ShuffleNetV2 (1.8M), GhostNet (3.9M)
+- GPU server setup complete: A100-SXM4-40GB, CUDA 12.4
+- PyTorch installed in /venv/main (use `alias python=/venv/main/bin/python`)
+- PlantVillage: 169K .JPG images in data/plantvillage/
+- PlantDoc: 2576 images in data/plantdoc/
+- Baseline training started: MobileNetV3-Small showing 97.82% val acc at epoch 2 (~1 min/epoch)
+- MobileNetV3-Small baseline DONE: 99.89% val acc, 40 epochs, 40 min
+- PlantVillage has 169K images (augmented version of 54K originals — rotations/flips included)
 
 ### March 19
 (Add notes here)

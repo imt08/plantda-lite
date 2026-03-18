@@ -46,6 +46,7 @@ from config import (
 from dataset import get_plantvillage_loaders
 from models import get_model, count_parameters
 from augmentations import cutmix_data, cutmix_criterion
+from losses import MMDLoss
 from utils import (
     AverageMeter,
     accuracy,
@@ -69,6 +70,8 @@ def train_one_epoch(
     use_cutmix: bool = False,
     cutmix_alpha: float = 1.0,
     cutmix_prob: float = 0.5,
+    mmd_loss_fn=None,
+    target_loader=None,
 ) -> tuple:
     """
     Train for one epoch.
@@ -80,6 +83,9 @@ def train_one_epoch(
     losses = AverageMeter()
     accs = AverageMeter()
 
+    # Infinite iterator over target domain if using MMD
+    target_iter = iter(target_loader) if (mmd_loss_fn is not None and target_loader is not None) else None
+
     for images, labels in train_loader:
         images = images.to(device)
         labels = labels.to(device)
@@ -89,12 +95,23 @@ def train_one_epoch(
             images, labels_a, labels_b, lam = cutmix_data(images, labels, cutmix_alpha)
             outputs = model(images)
             loss = cutmix_criterion(criterion, outputs, labels_a, labels_b, lam)
-            # Accuracy is approximate for CutMix
             acc = lam * accuracy(outputs, labels_a)[0] + (1 - lam) * accuracy(outputs, labels_b)[0]
         else:
             outputs = model(images)
             loss = criterion(outputs, labels)
             acc = accuracy(outputs, labels)[0]
+
+        # MMD domain adaptation loss
+        if target_iter is not None:
+            try:
+                target_images, _ = next(target_iter)
+            except StopIteration:
+                target_iter = iter(target_loader)
+                target_images, _ = next(target_iter)
+            target_images = target_images.to(device)
+            source_feats = model.forward_features(images)
+            target_feats = model.forward_features(target_images)
+            loss = loss + mmd_loss_fn(source_feats, target_feats)
 
         # Backward pass
         optimizer.zero_grad()
@@ -144,6 +161,9 @@ def train(
     use_simam: bool = False,
     use_randaugment: bool = False,
     use_cutmix: bool = False,
+    use_mmd: bool = False,
+    use_bgswap: bool = False,
+    mmd_weight: float = 0.1,
     epochs: int = EPOCHS,
     batch_size: int = BATCH_SIZE,
     lr: float = LEARNING_RATE,
@@ -186,6 +206,10 @@ def train(
             components.append("randaug")
         if use_cutmix:
             components.append("cutmix")
+        if use_bgswap:
+            components.append("bgswap")
+        if use_mmd:
+            components.append("mmd")
         experiment_name = "_".join(components)
 
     print(f"\n{'='*60}")
@@ -197,9 +221,19 @@ def train(
     train_loader, val_loader = get_plantvillage_loaders(
         batch_size=batch_size,
         use_randaugment=use_randaugment,
+        use_bgswap=use_bgswap,
         debug=debug,
     )
     print(f"Train batches: {len(train_loader)}, Val batches: {len(val_loader)}")
+
+    # MMD: load unlabeled PlantDoc for target domain
+    target_loader = None
+    mmd_loss_fn = None
+    if use_mmd:
+        from dataset import get_unlabeled_plantdoc_loader
+        target_loader = get_unlabeled_plantdoc_loader(batch_size=batch_size, debug=debug)
+        mmd_loss_fn = MMDLoss(weight=mmd_weight)
+        print(f"MMD enabled (weight={mmd_weight}), target batches: {len(target_loader)}")
 
     # Model
     print(f"\nCreating model: {model_name} (SimAM: {use_simam})")
@@ -240,6 +274,8 @@ def train(
         train_loss, train_acc = train_one_epoch(
             model, train_loader, criterion, optimizer, device,
             use_cutmix=use_cutmix,
+            mmd_loss_fn=mmd_loss_fn,
+            target_loader=target_loader,
         )
 
         # Validate
@@ -269,6 +305,8 @@ def train(
                     'use_simam': use_simam,
                     'use_randaugment': use_randaugment,
                     'use_cutmix': use_cutmix,
+                    'use_mmd': use_mmd,
+                    'use_bgswap': use_bgswap,
                     'lr': lr,
                     'batch_size': batch_size,
                 },
@@ -292,6 +330,8 @@ def train(
         'use_simam': use_simam,
         'use_randaugment': use_randaugment,
         'use_cutmix': use_cutmix,
+        'use_mmd': use_mmd,
+        'use_bgswap': use_bgswap,
         'parameters': num_params,
         'best_val_acc': best_val_acc,
         'final_train_acc': train_acc,
@@ -322,6 +362,12 @@ def main():
                         help='Use RandAugment')
     parser.add_argument('--use_cutmix', action='store_true',
                         help='Use CutMix')
+    parser.add_argument('--use_bgswap', action='store_true',
+                        help='Use background swap augmentation (requires pre-computed masks)')
+    parser.add_argument('--use_mmd', action='store_true',
+                        help='Use MMD domain adaptation loss with unlabeled PlantDoc')
+    parser.add_argument('--mmd_weight', type=float, default=0.1,
+                        help='Weight for MMD loss (default: 0.1)')
 
     # Training arguments
     parser.add_argument('--epochs', type=int, default=EPOCHS,
@@ -371,6 +417,9 @@ def main():
             use_simam=args.use_simam,
             use_randaugment=args.use_randaugment,
             use_cutmix=args.use_cutmix,
+            use_bgswap=args.use_bgswap,
+            use_mmd=args.use_mmd,
+            mmd_weight=args.mmd_weight,
             epochs=args.epochs,
             batch_size=args.batch_size,
             lr=args.lr,

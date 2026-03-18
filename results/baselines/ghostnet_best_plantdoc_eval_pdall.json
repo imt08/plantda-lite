@@ -1,0 +1,21 @@
+{
+  "accuracy": 7.602792862684252,
+  "num_samples": 2578,
+  "num_skipped": 0,
+  "plantdoc_classes": 28,
+  "mapped_classes": 28,
+  "note": "Accuracy on full PlantDoc (train+test) using verified class mapping",
+  "dataset": "plantdoc_all",
+  "checkpoint": "checkpoints/ghostnet_best.pth",
+  "model_config": {
+    "model_name": "ghostnet",
+    "use_simam": false,
+    "use_randaugment": false,
+    "use_cutmix": false,
+    "lr": 0.001,
+    "batch_size": 64
+  },
+  "use_tta": false,
+  "experiment_name": "ghostnet_best_plantdoc_eval_pdall",
+  "timestamp": "2026-03-18T13:43:09.432294"
+}

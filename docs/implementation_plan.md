@@ -227,6 +227,23 @@ unzip /workspace/data/new-plant-diseases-dataset.zip -d /workspace/data/
 
 ---
 
+## Evaluation Protocol
+
+### PlantDoc Split Policy
+- **Primary metric (paper):** `--pd_split test` (n=236) for all experiments
+  - Consistent comparison with SOTA (68% ViT-MoE benchmark uses test split)
+  - Use this for all numbers in the ablation table and final results
+- **Secondary metric:** `--pd_split all` (n=2578) for non-MMD models only
+  - Reported as supplementary robustness measure, not for SOTA comparison
+- **MMD models: `pdtest` only**
+  - PD `train` split is used as unlabeled target domain during MMD training
+  - Evaluating on PD `train` would be data leakage — never do this
+  - `get_unlabeled_plantdoc_loader` is hardcoded to use `split="train"` ✓
+
+> **Paper footnote:** "We report accuracy on the PlantDoc test split (n=236) for all models to enable fair comparison with prior work. For non-MMD models, full-set accuracy (n=2578) is also available as a robustness measure."
+
+---
+
 ## Ablation Study Design
 
 | Experiment | Components | Purpose |
