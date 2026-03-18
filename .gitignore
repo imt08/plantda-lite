@@ -8,8 +8,8 @@ checkpoints/
 *.pt
 *.ckpt
 
-# Results (push selectively)
-results/
+# Results - TRACKED (small files, needed for paper)
+# results/  <- NOT ignored, we commit metrics/logs
 
 # Python
 __pycache__/
