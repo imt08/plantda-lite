@@ -76,6 +76,13 @@ git push
 git clone https://github.com/imt08/plantda-lite /workspace
 cd /workspace
 
+# Configure Kaggle credentials (required for dataset download)
+# Run this from YOUR LOCAL MACHINE:
+#   scp -P <PORT> ~/.kaggle/kaggle.json root@<IP>:~/.kaggle/kaggle.json
+# Then on the server:
+mkdir -p ~/.kaggle
+chmod 600 ~/.kaggle/kaggle.json
+
 # Run setup script (installs deps + downloads data)
 chmod +x setup.sh
 ./setup.sh

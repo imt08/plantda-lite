@@ -1,0 +1,23 @@
+{
+  "accuracy": 12.56788207913111,
+  "num_samples": 2578,
+  "num_skipped": 0,
+  "plantdoc_classes": 28,
+  "mapped_classes": 28,
+  "note": "Accuracy on full PlantDoc (train+test) using verified class mapping",
+  "dataset": "plantdoc_all",
+  "checkpoint": "checkpoints/shufflenetv2_simam_randaug_cutmix_best.pth",
+  "model_config": {
+    "model_name": "shufflenetv2",
+    "use_simam": true,
+    "use_randaugment": true,
+    "use_cutmix": true,
+    "use_mmd": false,
+    "use_bgswap": false,
+    "lr": 0.001,
+    "batch_size": 64
+  },
+  "use_tta": false,
+  "experiment_name": "shufflenetv2_simam_randaug_cutmix_best_plantdoc_eval_pdall",
+  "timestamp": "2026-03-18T21:20:28.956113"
+}

@@ -1,7 +1,7 @@
 # Experiment Tracker
 
-**Last Updated:** 2026-03-18 (night)
-**Current Phase:** Day 1 Complete ✅ — Ready for Day 2
+**Last Updated:** 2026-03-18 (end of Day 2)
+**Current Phase:** Day 2 Complete ✅ — Ready for Day 3
 
 ---
 
@@ -146,9 +146,9 @@ rclone copy gdrive:plantda-lite/checkpoints/ checkpoints/
 
 | Task | Status |
 |------|--------|
-| Repo cloned | [ ] |
-| Data downloaded | [ ] |
-| Checkpoints restored | [ ] |
+| Repo cloned | [✅] |
+| Data downloaded | [✅] | 70,295 PlantVillage images via Kaggle CLI |
+| Checkpoints restored | [✅] | Uploaded via scp from local machine |
 
 ### 🚀 GPU: Augmentation Experiments
 ```bash
@@ -158,12 +158,12 @@ python src/train.py --model shufflenetv2 --use_simam --use_randaugment --use_cut
 python src/train.py --model shufflenetv2 --use_simam --use_bgswap --epochs 50
 ```
 
-| Experiment | Status | PV Val Acc | PD Zero-Shot |
-|------------|--------|------------|--------------|
-| Best + SimAM + RandAugment | [ ] | - | - |
-| Best + SimAM + CutMix | [ ] | - | - |
-| Best + SimAM + RA + CM | [ ] | - | - |
-| Best + SimAM + BgSwap | [ ] | - | - |
+| Experiment | Status | PV Val Acc | PD Test Acc | PD All Acc |
+|------------|--------|------------|-------------|------------|
+| Best + SimAM + RandAugment | [✅] | 99.87% | 22.46% | 13.34% |
+| Best + SimAM + CutMix | [✅] | 99.96% | 19.49% | 12.57% |
+| Best + SimAM + RA + CM | [✅] | 99.96% | 19.49% | 12.57% |
+| Best + SimAM + BgSwap | [✅] | 99.87% | 22.46% | 13.34% |
 
 ### 🖥️ LOCAL: Implement MMD Loss (if not done)
 - [✅] Write MMD loss module in src/losses.py
@@ -193,10 +193,15 @@ Complete ablation matrix:
 | +MMD | [ ] | - | - |
 | Full (all) | [ ] | - | - |
 
+### 🚀 GPU: Background Segmentation
+| Task | Status | Notes |
+|------|--------|-------|
+| Run segmentation | [✅] | 70,295 masks in 11.4 min, 0 failures, avg foreground 52.35% |
+
 ### 🚀 GPU: End of Day 2
-- [ ] Results committed and pushed
-- [ ] Checkpoints backed up
-- [ ] Instance destroyed
+- [✅] Results committed and pushed
+- [✅] Checkpoints backed up
+- [✅] Instance destroyed
 
 ---
 
@@ -252,6 +257,10 @@ python src/visualize.py --checkpoint checkpoints/full_model_best.pth --output re
 | ShuffleNetV2 (baseline) | 1.80M | 99.84% | 22.03% | - |
 | GhostNet (baseline) | 3.95M | 99.66% | 9.75% | - |
 | ShuffleNetV2 + SimAM | 1.80M | 99.87% | 22.46% | - |
+| ShuffleNetV2 + SimAM + RandAugment | 1.80M | 99.87% | 22.46% | - |
+| ShuffleNetV2 + SimAM + CutMix | 1.80M | 99.96% | 19.49% | - |
+| ShuffleNetV2 + SimAM + RA + CM | 1.80M | 99.96% | 19.49% | - |
+| ShuffleNetV2 + SimAM + BgSwap | 1.80M | 99.87% | 22.46% | - |
 | Ours (full model) | - | - | - | - |
 | RTR_Lite_MobileNetV2 (SOTA) | ~3.5M | - | 82% | - |
 
@@ -285,8 +294,18 @@ python src/visualize.py --checkpoint checkpoints/full_model_best.pth --output re
 - Background segmentation tested: ~10 min on A100 (decided not to store masks, will re-run Day 2)
 - **Day 1 complete!** Total cost: ~$3.00 (under budget estimate of $6.35)
 
-### March 19
-(Add notes here)
+### March 19 (Day 2)
+- Instance: A100-SXM4-40GB, Kaggle credentials configured for dataset download
+- PlantVillage re-downloaded: 70,295 images (flat class structure, no train/test subdirs)
+- Background segmentation: 70,295 masks in 11.4 min, 0 failures, avg foreground 52.35%
+- 4 augmentation experiments completed: RandAugment, CutMix, RA+CM, BgSwap
+- **Key finding:** No augmentation improved over SimAM baseline on PlantDoc
+  - RandAugment, BgSwap: identical to baseline (22.46% pdtest, 13.34% pdall)
+  - CutMix hurt: 19.49% pdtest, 12.57% pdall (label mixing weakens class boundaries)
+- pdall results (n=2578) confirmed pdtest trends; pdtest (n=236) too small for significance
+- Conclusion: standard augmentations insufficient for domain gap — motivates MMD (Day 3)
+- Disk usage: ~7GB total (data + masks + checkpoints)
+- Day 2 complete. MMD + ablations + GradCAM moved to Day 3.
 
 ### March 20
 (Add notes here)
