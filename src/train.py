@@ -26,6 +26,7 @@ import torch
 import torch.nn as nn
 import torch.optim as optim
 from torch.optim.lr_scheduler import CosineAnnealingLR, StepLR
+from tqdm import tqdm
 
 # Add src to path for imports
 sys.path.insert(0, str(Path(__file__).parent))
@@ -86,7 +87,8 @@ def train_one_epoch(
     # Infinite iterator over target domain if using MMD
     target_iter = iter(target_loader) if (mmd_loss_fn is not None and target_loader is not None) else None
 
-    for images, labels in train_loader:
+    pbar = tqdm(train_loader, desc="  Training", leave=False, dynamic_ncols=True)
+    for images, labels in pbar:
         images = images.to(device)
         labels = labels.to(device)
 
@@ -121,6 +123,7 @@ def train_one_epoch(
         # Update metrics
         losses.update(loss.item(), images.size(0))
         accs.update(acc, images.size(0))
+        pbar.set_postfix(loss=f"{losses.avg:.4f}", acc=f"{accs.avg:.2f}%")
 
     return losses.avg, accs.avg
 

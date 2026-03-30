@@ -49,8 +49,8 @@ VAL_SPLIT = 0.1  # 10% of PlantVillage for validation
 # =============================================================================
 
 # General
-BATCH_SIZE = 64
-NUM_WORKERS = 4
+BATCH_SIZE = 256
+NUM_WORKERS = 32
 EPOCHS = 50
 LEARNING_RATE = 1e-3
 WEIGHT_DECAY = 1e-4

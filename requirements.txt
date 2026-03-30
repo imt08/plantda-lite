@@ -35,5 +35,8 @@ timm>=0.9.0
 # Optional: Kaggle CLI for dataset download
 kaggle>=1.5.0
 
+# Optional: Google Drive download
+gdown>=4.7.0
+
 # Optional: Grad-CAM visualization
 grad-cam>=1.4.0

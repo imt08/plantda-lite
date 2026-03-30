@@ -72,7 +72,31 @@ def get_val_transforms() -> transforms.Compose:
     ])
 
 
-class PlantVillageDataset(ImageFolder):
+class CachedImageFolder(ImageFolder):
+    """
+    ImageFolder with RAM caching. Loads all images into memory on first epoch
+    to eliminate repeated JPEG decoding overhead on subsequent epochs.
+    """
+
+    def __init__(self, root, transform=None):
+        super().__init__(root=root, transform=transform)
+        self._cache: dict = {}
+        print(f"  Caching {len(self.samples)} images into RAM...")
+        for idx, (path, _) in enumerate(self.samples):
+            self._cache[idx] = self.loader(path)
+        print(f"  Cache ready.")
+
+    def __getitem__(self, index):
+        img = self._cache[index]
+        target = self.targets[index]
+        if self.transform is not None:
+            img = self.transform(img)
+        if self.target_transform is not None:
+            target = self.target_transform(target)
+        return img, target
+
+
+class PlantVillageDataset(CachedImageFolder):
     """
     PlantVillage dataset wrapper.
 
@@ -210,6 +234,7 @@ def get_plantvillage_loaders(
         num_workers=num_workers,
         pin_memory=True,
         drop_last=True,
+        persistent_workers=True,
     )
 
     val_loader = DataLoader(
@@ -218,6 +243,7 @@ def get_plantvillage_loaders(
         shuffle=False,
         num_workers=num_workers,
         pin_memory=True,
+        persistent_workers=True,
     )
 
     return train_loader, val_loader
@@ -285,6 +311,7 @@ def get_unlabeled_plantdoc_loader(
         num_workers=num_workers,
         pin_memory=True,
         drop_last=True,
+        persistent_workers=True,
     )
 
     return loader

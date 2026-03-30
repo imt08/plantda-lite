@@ -65,7 +65,15 @@ git push
 
 #### 2a. Rent GPU Instance
 1. Go to [Vast.ai](https://vast.ai)
-2. Select A100 instance (~$0.67/hr)
+2. Select an instance matching these specs (in priority order):
+   - **GPU: A100-SXM4-40GB** (NOT A100-PCIE) — SXM4 has higher memory bandwidth, ~4x faster training
+   - **CPU cores: 32+** — our bottleneck is CPU-bound image transforms (resize, flip, rotate, normalize). More cores = more dataloader workers = GPU stays busy instead of waiting for data
+   - **Price: ~$0.60-0.70/hr**
+   - Disk speed matters less (we cache images in RAM)
+
+   **Recommended instance:** A100 SXM4, 32+ CPU cores, 64+ GB RAM, ~$0.615/hr
+
+   **Avoid:** A100-PCIE or instances with <16 CPU cores. On Day 3, an A100-PCIE with 16 CPU cores gave ~288s/epoch vs ~60s/epoch on A100-SXM4 with 32 cores.
 3. Use PyTorch template image
 4. Connect via SSH or web terminal
 
