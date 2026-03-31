@@ -25,7 +25,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 
 from models import get_model
 from config import MEAN, STD, IMAGE_SIZE, NUM_CLASSES
-from evaluate import PLANTDOC_TO_PLANTVILLAGE, load_checkpoint
+from evaluate import get_plantdoc_to_plantvillage_mapping, load_model_from_checkpoint
 
 
 # =============================================================================
@@ -159,19 +159,8 @@ def visualize_gradcam(
     output_path.mkdir(parents=True, exist_ok=True)
 
     # Load checkpoint and model
-    checkpoint = load_checkpoint(checkpoint_path, device)
-    config = checkpoint['config']
+    model, config = load_model_from_checkpoint(checkpoint_path, device)
     model_name = config['model_name']
-
-    model = get_model(
-        model_name,
-        num_classes=NUM_CLASSES,
-        pretrained=False,
-        use_simam=config.get('use_simam', False),
-    )
-    model.load_state_dict(checkpoint['model_state_dict'])
-    model = model.to(device)
-    model.eval()
 
     # Set up Grad-CAM
     target_layer = get_target_layer(model, model_name)
@@ -188,7 +177,7 @@ def visualize_gradcam(
         from config import PLANTDOC_DIR
         from torchvision.datasets import ImageFolder
         ds = ImageFolder(str(PLANTDOC_DIR / 'test'), transform=val_transform)
-        class_mapping = PLANTDOC_TO_PLANTVILLAGE
+        class_mapping = get_plantdoc_to_plantvillage_mapping()
     else:
         from config import PLANTVILLAGE_DIR
         from torchvision.datasets import ImageFolder
@@ -208,11 +197,8 @@ def visualize_gradcam(
         img_tensor, true_label = ds[idx]
         input_tensor = img_tensor.unsqueeze(0).to(device)
 
-        # Get mapped target class for Grad-CAM
-        if class_mapping and true_label in class_mapping:
-            target_class = class_mapping[true_label]
-        else:
-            target_class = None  # use predicted
+        # Use predicted class for Grad-CAM (visualizes what the model actually sees)
+        target_class = None
 
         # Generate heatmap
         heatmap = gradcam.generate(input_tensor.clone(), target_class)
