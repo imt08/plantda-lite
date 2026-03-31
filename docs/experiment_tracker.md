@@ -1,7 +1,7 @@
 # Experiment Tracker
 
-**Last Updated:** 2026-03-20 (Day 3 start)
-**Current Phase:** Day 3 In Progress 🔄 — MMD experiments + paper writing
+**Last Updated:** 2026-03-31 (Day 3 complete)
+**Current Phase:** Day 3 Complete ✅ — All experiments done, paper writing remaining
 
 ---
 
@@ -243,9 +243,9 @@ chmod 600 ~/.kaggle/kaggle.json
 
 | Task | Status | Notes |
 |------|--------|-------|
-| Repo cloned | [ ] | |
-| Data downloaded | [ ] | |
-| Checkpoints restored | [ ] | |
+| Repo cloned | [✅] | |
+| Data downloaded | [✅] | 70,295 PlantVillage images via Kaggle CLI |
+| Checkpoints restored | [✅] | Uploaded via scp + Google Drive |
 
 ### 🚀 GPU: MMD Domain Adaptation Experiments
 ```bash
@@ -259,8 +259,8 @@ python src/train.py --model shufflenetv2 --use_simam --use_mmd --batch_size 128 
 
 | Experiment | Status | PV Val Acc | PD Test Acc | Notes |
 |------------|--------|------------|-------------|-------|
-| ShuffleNetV2 + SimAM + MMD | [ ] | - | - | |
-| ShuffleNetV2 + SimAM + RA + CM + MMD | [ ] | - | - | |
+| ShuffleNetV2 + SimAM + MMD | [✅] | 99.49% | 27.97% | **Best model**, 33 epochs, 68.9 min |
+| ShuffleNetV2 + SimAM + RA + CM + MMD | [✅] | 98.83% | 27.12% | 18 epochs (early stop), CutMix hurt training |
 
 ### 🚀 GPU: TTA & Visualization
 ```bash
@@ -273,8 +273,15 @@ python src/visualize.py --checkpoint checkpoints/shufflenetv2_simam_mmd_best.pth
 
 | Task | Status | Result |
 |------|--------|--------|
-| TTA evaluation | [ ] | Acc: - |
-| Grad-CAM figures | [ ] | Saved to results/figures/ |
+| TTA evaluation | [✅] | Acc: 27.97% (no improvement over non-TTA) |
+| Grad-CAM figures | [✅] | 20 images saved to results/figures/gradcam/ |
+
+### 🚀 GPU: End of Day 3
+- [✅] Results committed and pushed
+- [✅] Checkpoints backed up (scp to local + Google Drive)
+- [✅] Instance destroyed
+
+**Day 3 GPU Cost:** ~$2.50
 
 ### 🖥️ LOCAL: Paper Writing (6-8 hrs)
 - [ ] Compile results into tables
@@ -297,12 +304,12 @@ python src/visualize.py --checkpoint checkpoints/shufflenetv2_simam_mmd_best.pth
 ## Final Results Summary
 
 ### Best Configuration
-- **Model:**
-- **Components:**
-- **Parameters:**
-- **PlantVillage Accuracy:**
-- **PlantDoc Zero-Shot:**
-- **PlantDoc with TTA:**
+- **Model:** ShuffleNetV2
+- **Components:** SimAM + MMD
+- **Parameters:** 1.80M
+- **PlantVillage Accuracy:** 99.49%
+- **PlantDoc Zero-Shot:** 27.97%
+- **PlantDoc with TTA:** 27.97% (no improvement)
 
 ### Comparison Table (for paper)
 
@@ -316,7 +323,8 @@ python src/visualize.py --checkpoint checkpoints/shufflenetv2_simam_mmd_best.pth
 | ShuffleNetV2 + SimAM + CutMix | 1.80M | 99.96% | 19.49% | - |
 | ShuffleNetV2 + SimAM + RA + CM | 1.80M | 99.96% | 19.49% | - |
 | ShuffleNetV2 + SimAM + BgSwap | 1.80M | 99.87% | 22.46% | - |
-| Ours (full model) | - | - | - | - |
+| **ShuffleNetV2 + SimAM + MMD (best)** | **1.80M** | **99.49%** | **27.97%** | **27.97%** |
+| ShuffleNetV2 + SimAM + RA + CM + MMD (full) | 1.80M | 98.83% | 27.12% | - |
 | RTR_Lite_MobileNetV2 (SOTA) | ~3.5M | - | 82% | - |
 
 ---
@@ -362,13 +370,26 @@ python src/visualize.py --checkpoint checkpoints/shufflenetv2_simam_mmd_best.pth
 - Disk usage: ~7GB total (data + masks + checkpoints)
 - Day 2 complete. MMD + ablations + GradCAM moved to Day 3.
 
-### March 20 (Day 3)
+### March 20 (Day 3 — local optimizations)
 - **Performance issue identified:** MMD training was 280s/epoch due to:
   1. PlantDoc dataset not cached (fixed: now extends CachedImageFolder)
   2. MMD kernel is O(n²) with batch_size=256 (fixed: MMD_BATCH_SIZE=128)
   3. Double forward pass per batch (source + target features) — inherent to MMD
-- Instance selected: A100-SXM4-40GB, 32 CPU cores, 129GB RAM, $0.74/hr
 - New predefined experiments added: `shufflenetv2_simam_mmd`, `shufflenetv2_full`
+
+### March 31 (Day 3 — GPU experiments)
+- Instance: A100-SXM4-40GB, 256 vCPUs (32 effective), $0.74/hr
+- **ShuffleNetV2 + SimAM + MMD:** 99.49% PV, **27.97% PD** (+5.51% over baseline), 33 epochs, 68.9 min, ~122s/epoch
+- **ShuffleNetV2 + SimAM + RA + CM + MMD (full):** 98.83% PV, 27.12% PD, 18 epochs (early stop), 37.7 min
+  - CutMix kept train acc ~85% (label mixing effect), early stopping triggered at epoch 18
+  - Adding augmentations on top of MMD slightly hurt performance
+- **TTA:** No improvement (27.97% with and without) — domain gap too large for TTA to help
+- **Grad-CAM:** 20 visualizations generated, fixed import bug in visualize.py
+- **Key finding:** MMD is the key contributor (+5.5%), augmentations don't help cross-domain
+- **Best model: ShuffleNetV2 + SimAM + MMD (27.97% PD test)**
+- Still far from 82% SOTA — domain gap between lab (PlantVillage) and wild (PlantDoc) is severe
+- All results pushed, checkpoints backed up, instance destroyed
+- **Day 3 cost:** ~$2.50
 
 ---
 

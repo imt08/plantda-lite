@@ -240,10 +240,10 @@ Keep a simple log to track GPU spending:
 
 | Date | Duration | Task | Cost |
 |------|----------|------|------|
-| Mar 18 | 9 hrs | Baselines + SimAM + BG seg | $6.03 |
-| Mar 19 | 10 hrs | Augmentation + MMD + Ablations | $6.70 |
-| Mar 20 | 3 hrs | TTA + Grad-CAM | $2.01 |
-| **Total** | **22 hrs** | | **~$15** |
+| Mar 18 | ~4.5 hrs | Baselines + SimAM + BG seg | ~$3.00 |
+| Mar 19 | ~3 hrs | Augmentation experiments | ~$2.00 |
+| Mar 31 | ~3.5 hrs | MMD experiments + TTA + Grad-CAM | ~$2.50 |
+| **Total** | **~11 hrs** | | **~$7.50** |
 
 ---
 
