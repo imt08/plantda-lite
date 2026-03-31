@@ -1,0 +1,23 @@
+{
+  "accuracy": 27.11864406779661,
+  "num_samples": 236,
+  "num_skipped": 0,
+  "plantdoc_classes": 27,
+  "mapped_classes": 27,
+  "note": "Accuracy using verified manual PlantDoc->PlantVillage class mapping",
+  "dataset": "plantdoc_test",
+  "checkpoint": "checkpoints/shufflenetv2_full_best.pth",
+  "model_config": {
+    "model_name": "shufflenetv2",
+    "use_simam": true,
+    "use_randaugment": true,
+    "use_cutmix": true,
+    "use_mmd": true,
+    "use_bgswap": false,
+    "lr": 0.001,
+    "batch_size": 128
+  },
+  "use_tta": false,
+  "experiment_name": "shufflenetv2_full_best_plantdoc_eval_pdtest",
+  "timestamp": "2026-03-31T14:04:26.264389"
+}
