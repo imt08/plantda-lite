@@ -1,7 +1,7 @@
 # Experiment Tracker
 
-**Last Updated:** 2026-03-18 (end of Day 2)
-**Current Phase:** Day 2 Complete ✅ — Ready for Day 3
+**Last Updated:** 2026-03-20 (Day 3 start)
+**Current Phase:** Day 3 In Progress 🔄 — MMD experiments + paper writing
 
 ---
 
@@ -220,13 +220,55 @@ Complete ablation matrix:
 
 ## Day 3: March 20
 
-### 🚀 GPU: Final Experiments (2-3 hrs)
+### 🖥️ LOCAL: Performance Optimizations (before GPU)
+- [✅] Added RAM caching to PlantDoc dataset (was only PlantVillage)
+- [✅] Reduced MMD batch size to 128 (from 256) — O(n²) kernel computation
+- [✅] Added predefined experiments: `shufflenetv2_simam_mmd`, `shufflenetv2_full`
+
+### 🚀 GPU: Server Setup
 ```bash
-# TTA evaluation
-python src/evaluate.py --checkpoint checkpoints/full_model_best.pth --dataset plantdoc --tta
+git clone https://github.com/imt08/plantda-lite.git /workspace/plantda-lite
+cd /workspace/plantda-lite
+
+# Configure Kaggle credentials
+mkdir -p ~/.kaggle
+echo '{"username":"YOUR_USERNAME","key":"YOUR_KAGGLE_KEY"}' > ~/.kaggle/kaggle.json
+chmod 600 ~/.kaggle/kaggle.json
+
+./setup.sh
+
+# Restore checkpoints from local machine (run from LOCAL):
+# scp -P <PORT> checkpoints/*.pth root@<IP>:/workspace/plantda-lite/checkpoints/
+```
+
+| Task | Status | Notes |
+|------|--------|-------|
+| Repo cloned | [ ] | |
+| Data downloaded | [ ] | |
+| Checkpoints restored | [ ] | |
+
+### 🚀 GPU: MMD Domain Adaptation Experiments
+```bash
+# Recommended: Use predefined experiments (auto batch_size=128)
+python src/train.py --experiment shufflenetv2_simam_mmd
+python src/train.py --experiment shufflenetv2_full
+
+# Or with CLI flags:
+python src/train.py --model shufflenetv2 --use_simam --use_mmd --batch_size 128 --epochs 50
+```
+
+| Experiment | Status | PV Val Acc | PD Test Acc | Notes |
+|------------|--------|------------|-------------|-------|
+| ShuffleNetV2 + SimAM + MMD | [ ] | - | - | |
+| ShuffleNetV2 + SimAM + RA + CM + MMD | [ ] | - | - | |
+
+### 🚀 GPU: TTA & Visualization
+```bash
+# TTA evaluation on best model
+python src/evaluate.py --checkpoint checkpoints/shufflenetv2_simam_mmd_best.pth --dataset plantdoc --tta
 
 # Grad-CAM visualizations
-python src/visualize.py --checkpoint checkpoints/full_model_best.pth --output results/figures/gradcam/
+python src/visualize.py --checkpoint checkpoints/shufflenetv2_simam_mmd_best.pth --output results/figures/gradcam/
 ```
 
 | Task | Status | Result |
@@ -320,8 +362,13 @@ python src/visualize.py --checkpoint checkpoints/full_model_best.pth --output re
 - Disk usage: ~7GB total (data + masks + checkpoints)
 - Day 2 complete. MMD + ablations + GradCAM moved to Day 3.
 
-### March 20
-(Add notes here)
+### March 20 (Day 3)
+- **Performance issue identified:** MMD training was 280s/epoch due to:
+  1. PlantDoc dataset not cached (fixed: now extends CachedImageFolder)
+  2. MMD kernel is O(n²) with batch_size=256 (fixed: MMD_BATCH_SIZE=128)
+  3. Double forward pass per batch (source + target features) — inherent to MMD
+- Instance selected: A100-SXM4-40GB, 32 CPU cores, 129GB RAM, $0.74/hr
+- New predefined experiments added: `shufflenetv2_simam_mmd`, `shufflenetv2_full`
 
 ---
 

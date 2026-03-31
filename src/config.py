@@ -95,6 +95,7 @@ CUTMIX_PROB = 0.5   # Probability of applying CutMix
 # MMD Loss
 MMD_WEIGHT = 0.1  # Weight for MMD loss term
 MMD_KERNEL = "rbf"  # Kernel type: "rbf" or "linear"
+MMD_BATCH_SIZE = 128  # Smaller batch for MMD (O(n²) kernel computation)
 
 # =============================================================================
 # Debug Mode
@@ -180,9 +181,10 @@ def get_experiment_config(experiment_name: str) -> dict:
             "use_mmd": False,
         },
 
-        # Day 2: Domain adaptation
+        # Day 2: Domain adaptation (smaller batch size for O(n²) MMD kernel)
         "mmd_only": {
             **base_config,
+            "batch_size": MMD_BATCH_SIZE,
             "model": "mobilenetv3_small",
             "use_simam": False,
             "use_randaugment": False,
@@ -192,7 +194,29 @@ def get_experiment_config(experiment_name: str) -> dict:
         },
         "full_model": {
             **base_config,
+            "batch_size": MMD_BATCH_SIZE,
             "model": "mobilenetv3_small",
+            "use_simam": True,
+            "use_randaugment": True,
+            "use_cutmix": True,
+            "use_mmd": True,
+            "mmd_weight": MMD_WEIGHT,
+        },
+        # ShuffleNetV2 MMD experiments (best baseline from Day 1)
+        "shufflenetv2_simam_mmd": {
+            **base_config,
+            "batch_size": MMD_BATCH_SIZE,
+            "model": "shufflenetv2",
+            "use_simam": True,
+            "use_randaugment": False,
+            "use_cutmix": False,
+            "use_mmd": True,
+            "mmd_weight": MMD_WEIGHT,
+        },
+        "shufflenetv2_full": {
+            **base_config,
+            "batch_size": MMD_BATCH_SIZE,
+            "model": "shufflenetv2",
             "use_simam": True,
             "use_randaugment": True,
             "use_cutmix": True,
@@ -219,4 +243,6 @@ def list_experiments():
         "augment_full",
         "mmd_only",
         "full_model",
+        "shufflenetv2_simam_mmd",
+        "shufflenetv2_full",
     ]

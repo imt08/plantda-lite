@@ -122,9 +122,9 @@ class PlantVillageDataset(CachedImageFolder):
         self.split = split
 
 
-class PlantDocDataset(ImageFolder):
+class PlantDocDataset(CachedImageFolder):
     """
-    PlantDoc dataset wrapper.
+    PlantDoc dataset wrapper with RAM caching.
 
     Expected directory structure:
     plantdoc/
