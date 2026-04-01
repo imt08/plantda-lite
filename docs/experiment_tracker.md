@@ -1,7 +1,7 @@
 # Experiment Tracker
 
-**Last Updated:** 2026-03-31 (Day 3 complete)
-**Current Phase:** Day 3 Complete ✅ — All experiments done, paper writing remaining
+**Last Updated:** 2026-04-02 (Evaluation protocol analysis complete)
+**Current Phase:** Day 3 Complete ✅ — All initial experiments done, additional fair-comparison experiments identified
 
 ---
 
@@ -301,6 +301,73 @@ python src/visualize.py --checkpoint checkpoints/shufflenetv2_simam_mmd_best.pth
 
 ---
 
+## Day 4+: Additional Experiments for Fair Comparison
+
+Based on literature review (see [evaluation_protocol_comparison.md](evaluation_protocol_comparison.md)), two additional experiments are needed for fair comparison with MSUN and other papers.
+
+### Task 1: 20-Class Evaluation (No Retraining)
+
+**Goal:** Re-evaluate all existing checkpoints on only the ~22 classes that overlap between PlantVillage and PlantDoc.
+
+**Why:** MSUN and other papers use only overlapping classes. Our current 27-class evaluation is harder and not directly comparable.
+
+**Status:** [✅] Code ready — run evaluation
+
+**Classes included (22):** Apple (3), Bell pepper (2), Corn (3), Potato (2), Squash (1), Tomato (9), Grape (2)
+**Classes excluded (5):** Blueberry, Cherry, Peach, Raspberry, Soyabean, Strawberry (healthy-only, no disease variants in PD)
+
+**Commands:**
+```bash
+# Evaluate best model on overlapping classes only
+python src/evaluate.py --checkpoint checkpoints/shufflenetv2_simam_mmd_best.pth --dataset plantdoc --overlapping_only
+
+# Results saved to: results/baselines/shufflenetv2_simam_mmd_best_plantdoc_eval_pdtest_overlapping.json
+```
+
+**Expected outcome:** Higher accuracy than 27-class (easier task, fewer samples, allows comparison to MSUN's 56.06%)
+
+**Note:** The test set sample count will decrease (only images from 22 classes included). Report BOTH:
+- 27-class (strict): Shows real-world capability on ALL classes
+- 22-class (comparable): Enables fair MSUN comparison
+
+---
+
+### Task 2: Transductive MMD Training (MSUN-style)
+
+**Goal:** Retrain with MMD using ALL PlantDoc images, then evaluate on same images.
+
+**Why:** This matches MSUN's likely protocol (transductive evaluation) and gives directly comparable numbers.
+
+**Status:** [✅] Code ready — run training on GPU
+
+**Commands:**
+```bash
+# Train with transductive MMD (uses ALL PlantDoc for MMD alignment)
+python src/train.py --experiment shufflenetv2_simam_mmd_transductive
+
+# Or with CLI flags:
+python src/train.py --model shufflenetv2 --use_simam --use_mmd --mmd_transductive --batch_size 128 --epochs 50
+
+# Evaluate on ALL PlantDoc (same images used for MMD)
+python src/evaluate.py --checkpoint checkpoints/shufflenetv2_simam_mmd_transductive_best.pth --dataset plantdoc --pd_split all
+
+# Also run 22-class evaluation for MSUN comparison
+python src/evaluate.py --checkpoint checkpoints/shufflenetv2_simam_mmd_transductive_best.pth --dataset plantdoc --pd_split all --overlapping_only
+```
+
+**Expected outcome:** Higher accuracy than current 27.97% (model sees test distribution during training)
+
+---
+
+### Summary of New Experiments
+
+| Experiment | Changes | Retraining? | Purpose |
+|------------|---------|-------------|---------|
+| **20-class evaluation** | Filter test set to overlapping classes | No | Fair comparison on class count |
+| **Transductive MMD** | Use all PD for MMD + eval on same | Yes | Match MSUN protocol exactly |
+
+---
+
 ## Final Results Summary
 
 ### Best Configuration
@@ -325,7 +392,19 @@ python src/visualize.py --checkpoint checkpoints/shufflenetv2_simam_mmd_best.pth
 | ShuffleNetV2 + SimAM + BgSwap | 1.80M | 99.87% | 22.46% | - |
 | **ShuffleNetV2 + SimAM + MMD (best)** | **1.80M** | **99.49%** | **27.97%** | **27.97%** |
 | ShuffleNetV2 + SimAM + RA + CM + MMD (full) | 1.80M | 98.83% | 27.12% | - |
-| RTR_Lite_MobileNetV2 (SOTA) | ~3.5M | - | 82% | - |
+
+### Literature Comparison (Cross-Domain PV→PD Only)
+
+> ⚠️ **Important:** RTR_Lite's 82% is **IN-DOMAIN** (trains on PlantDoc) — NOT comparable to our cross-domain results.
+> See [evaluation_protocol_comparison.md](evaluation_protocol_comparison.md) for full details.
+
+| Model | Params | Dataset Version | Classes | Accuracy | Comparable? |
+|-------|--------|-----------------|---------|----------|-------------|
+| MSUN (ResNet-50) | ~25M | Cropped PD (5,601) | 20 | 56.06% | Partially |
+| ViT-MoE | ~86M | PlantDoc subset | ~20 | 68% | Partially |
+| **Ours (ShuffleNetV2+SimAM+MMD)** | **1.8M** | **Original PD** | **27** | **27.97%** | - |
+
+**Parameter Efficiency:** We achieve **15.5% accuracy per million parameters** — the highest among cross-domain methods.
 
 ---
 
@@ -338,6 +417,24 @@ python src/visualize.py --checkpoint checkpoints/shufflenetv2_simam_mmd_best.pth
 - **File naming:** `*_plantdoc_eval_pdtest.json` / `*_plantdoc_eval_pdall.json`
 
 > **Paper footnote:** "We report accuracy on the PlantDoc test split (n=236) for all models to enable fair comparison with prior work. For non-MMD models, full-set accuracy (n=2578) is also available as a robustness measure."
+
+### Evaluation Protocol Notes (Updated April 2026)
+
+**Key Finding:** Our evaluation protocol is **stricter** than standard UDA literature:
+
+| Aspect | Our Protocol | MSUN / Standard UDA |
+|--------|--------------|---------------------|
+| Target data for DA | PD train split only | All target images |
+| Test set | PD test split (held-out) | Same as DA images |
+| Classes evaluated | All 27 PD classes | 20 overlapping classes |
+| Dataset version | Original PlantDoc | Cropped PlantDoc |
+
+**Why our numbers appear lower:**
+1. We use **inductive evaluation** (test on unseen data) vs **transductive** (test on DA data)
+2. We evaluate on **all 27 classes**, not just the 20 overlapping with PlantVillage
+3. We use **original PlantDoc** (harder) vs **Cropped PlantDoc** (easier, isolated leaves)
+
+See [evaluation_protocol_comparison.md](evaluation_protocol_comparison.md) for comprehensive analysis.
 
 ---
 

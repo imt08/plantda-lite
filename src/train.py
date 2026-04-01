@@ -167,6 +167,7 @@ def train(
     use_mmd: bool = False,
     use_bgswap: bool = False,
     mmd_weight: float = 0.1,
+    mmd_transductive: bool = False,
     epochs: int = EPOCHS,
     batch_size: int = BATCH_SIZE,
     lr: float = LEARNING_RATE,
@@ -183,6 +184,11 @@ def train(
         use_simam: Whether to use SimAM attention
         use_randaugment: Whether to use RandAugment
         use_cutmix: Whether to use CutMix
+        use_mmd: Whether to use MMD domain adaptation
+        use_bgswap: Whether to use background swap augmentation
+        mmd_weight: Weight for MMD loss
+        mmd_transductive: If True, use ALL PlantDoc images for MMD (transductive/MSUN-style).
+                          If False, use only train split (inductive protocol).
         epochs: Number of training epochs
         batch_size: Batch size
         lr: Learning rate
@@ -213,6 +219,8 @@ def train(
             components.append("bgswap")
         if use_mmd:
             components.append("mmd")
+            if mmd_transductive:
+                components.append("transductive")
         experiment_name = "_".join(components)
 
     print(f"\n{'='*60}")
@@ -234,9 +242,14 @@ def train(
     mmd_loss_fn = None
     if use_mmd:
         from dataset import get_unlabeled_plantdoc_loader
-        target_loader = get_unlabeled_plantdoc_loader(batch_size=batch_size, debug=debug)
+        target_loader = get_unlabeled_plantdoc_loader(
+            batch_size=batch_size,
+            debug=debug,
+            transductive=mmd_transductive,
+        )
         mmd_loss_fn = MMDLoss(weight=mmd_weight)
-        print(f"MMD enabled (weight={mmd_weight}), target batches: {len(target_loader)}")
+        mode = "transductive (all PD)" if mmd_transductive else "inductive (PD train only)"
+        print(f"MMD enabled (weight={mmd_weight}, mode={mode}), target batches: {len(target_loader)}")
 
     # Model
     print(f"\nCreating model: {model_name} (SimAM: {use_simam})")
@@ -310,6 +323,7 @@ def train(
                     'use_cutmix': use_cutmix,
                     'use_mmd': use_mmd,
                     'use_bgswap': use_bgswap,
+                    'mmd_transductive': mmd_transductive,
                     'lr': lr,
                     'batch_size': batch_size,
                 },
@@ -335,6 +349,7 @@ def train(
         'use_cutmix': use_cutmix,
         'use_mmd': use_mmd,
         'use_bgswap': use_bgswap,
+        'mmd_transductive': mmd_transductive,
         'parameters': num_params,
         'best_val_acc': best_val_acc,
         'final_train_acc': train_acc,
@@ -371,6 +386,9 @@ def main():
                         help='Use MMD domain adaptation loss with unlabeled PlantDoc')
     parser.add_argument('--mmd_weight', type=float, default=0.1,
                         help='Weight for MMD loss (default: 0.1)')
+    parser.add_argument('--mmd_transductive', action='store_true',
+                        help='Use ALL PlantDoc images for MMD (transductive/MSUN-style). '
+                             'Default uses only train split (inductive protocol).')
 
     # Training arguments
     parser.add_argument('--epochs', type=int, default=EPOCHS,
@@ -409,6 +427,7 @@ def main():
             use_bgswap=config.get('use_bgswap', False),
             use_mmd=config.get('use_mmd', False),
             mmd_weight=config.get('mmd_weight', 0.1),
+            mmd_transductive=config.get('mmd_transductive', False),
             epochs=config.get('epochs', EPOCHS),
             batch_size=config.get('batch_size', BATCH_SIZE),
             lr=config.get('lr', LEARNING_RATE),
@@ -426,6 +445,7 @@ def main():
             use_bgswap=args.use_bgswap,
             use_mmd=args.use_mmd,
             mmd_weight=args.mmd_weight,
+            mmd_transductive=args.mmd_transductive,
             epochs=args.epochs,
             batch_size=args.batch_size,
             lr=args.lr,

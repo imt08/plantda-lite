@@ -19,7 +19,9 @@ Combining:
 - MMD-based domain adaptation
 - Test-time augmentation (TTA)
 
-**Target:** Beat or match the 82% PlantDoc barrier set by RTR_Lite_MobileNetV2
+**Target:** ~~Beat or match the 82% PlantDoc barrier set by RTR_Lite_MobileNetV2~~
+
+> ⚠️ **Updated (April 2026):** RTR_Lite's 82% is **IN-DOMAIN** (trains on PlantDoc) — not a valid comparison for cross-domain transfer. See [evaluation_protocol_comparison.md](evaluation_protocol_comparison.md) for details. Fair comparison targets are MSUN (56% on Cropped PD, 25M params) and ViT-MoE (68% on PD subset, 86M params).
 
 ---
 
@@ -242,6 +244,23 @@ unzip /workspace/data/new-plant-diseases-dataset.zip -d /workspace/data/
 
 > **Paper footnote:** "We report accuracy on the PlantDoc test split (n=236) for all models to enable fair comparison with prior work. For non-MMD models, full-set accuracy (n=2578) is also available as a robustness measure."
 
+### Protocol Comparison with Literature (Updated April 2026)
+
+Our protocol is **stricter** than standard UDA literature:
+
+| Aspect | Our Protocol | MSUN / Standard UDA |
+|--------|--------------|---------------------|
+| Target data for DA | PD train split only | All target images |
+| Test set | PD test split (held-out) | Same as DA images (transductive) |
+| Classes evaluated | All 27 PD classes | 20 overlapping classes only |
+| Dataset version | Original PlantDoc (2,598) | Cropped PlantDoc (5,601) |
+
+**Additional experiments needed for fair comparison:**
+1. **20-class evaluation:** Re-run eval on overlapping classes only (no retraining)
+2. **Transductive MMD:** Retrain using all PD for MMD, eval on same (matches MSUN)
+
+See [evaluation_protocol_comparison.md](evaluation_protocol_comparison.md) for comprehensive analysis.
+
 ---
 
 ## Ablation Study Design
@@ -264,7 +283,11 @@ unzip /workspace/data/new-plant-diseases-dataset.zip -d /workspace/data/
 | MobileNetV3-Small | CNN | 2.5M | Most common lightweight baseline |
 | GhostNet | CNN | 5.2M | Ghost convolution representative |
 | ShuffleNetV2 | CNN | 1.4M | Channel-shuffle family |
-| RTR_Lite_MobileNetV2 | CNN + Attention | ~3.5M | Current SOTA on PlantDoc (82%) |
+| ~~RTR_Lite_MobileNetV2~~ | ~~CNN + Attention~~ | ~~~3.5M~~ | ~~Current SOTA on PlantDoc (82%)~~ |
+
+> ⚠️ **Note:** RTR_Lite is **IN-DOMAIN** (trains on PlantDoc). For cross-domain comparison, use:
+> - **MSUN** (ResNet-50, 25M params): 56.06% on Cropped PlantDoc (20 classes)
+> - **ViT-MoE** (ViT-Base, 86M params): 68% on PlantDoc subset
 
 ---
 

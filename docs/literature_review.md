@@ -25,7 +25,7 @@ The table below compiles the most relevant papers found, organized by architectu
 | 13 | **SLViT** | 2023 | J. King Saud Univ. | Shuffle-HDC CNN + LViT plug-in | 2 MB | 98.84% | SLD10k (sugarcane) | ~50M MACCs | 1832 FPS | 66% size reduction vs MobileNetV3-Small | No |
 | 14 | **ViT-MoE** | 2025 | Frontiers Plant Sci. | ViT + Mixture of Experts | — | — | **68% (PV→PD cross-domain)** | — | — | 20% over standard ViT; entropy regularization | No |
 | 15 | **MobileViT + LeafyGAN** | 2024 | Expert Syst. w/ Apps | MobileViT + GAN augmentation | — | 99.92% | **75.72% (PlantDoc)** | — | — | pix2pix + CycleGAN synthetic augmentation | Models available |
-| 16 | **MSUN** | 2023 | Plant Phenomics | ResNet + Multi-Representation UDA | — | — | **56.06% (C-PD 27-class UDA)** | — | — | Non-adversarial subdomain adaptation; LMMD | No |
+| 16 | **MSUN** | 2023 | Plant Phenomics | ResNet + Multi-Representation UDA | ~25M | — | **56.06% (C-PD 20-class UDA)** | — | — | Non-adversarial subdomain adaptation; LMMD; transductive eval | No |
 | 17 | **Tunio et al.** | 2024 | Comp. & Elec. in Agri. | CNN + MViT + Wasserstein DA | — | — | **~80% (augmented C-PD)** | — | — | Wasserstein DA + NFRegNet for class imbalance | No |
 | 18 | **EfficientNet-B1 Benchmark** | 2025 | arXiv | EfficientNet-B1 | ~7.8M | 94.7% (merged lab+field) | Combined PV+PD+PlantWild | — | — | 6-model benchmark across 101 classes | No |
 | 19 | **MSKD** | 2023 | Plant Phenomics | YOLOR → Mobile-YOLOR (distillation) | Drastically reduced | — | 60.4% mAP@0.5 (PlantDoc detection) | — | — | Multi-stage knowledge distillation | [GitHub](https://github.com/QDH/MSKD) |
@@ -44,9 +44,16 @@ The table below compiles the most relevant papers found, organized by architectu
 
 The most critical benchmark for real-world viability is **cross-domain performance from PlantVillage to PlantDoc**. Current results reveal a stark hierarchy:
 
-**Pure cross-domain transfer** (train on PlantVillage, test on PlantDoc, no target data access) peaks at just **68%** with ViT-MoE (Salman et al., 2025). Standard MobileNetV2 zero-shot transfer yields a mere **~34%**, while careful two-phase fine-tuning reaches only **49.89%** weighted F1. The best in-domain PlantDoc accuracy (train and test on PlantDoc splits) is approximately **77.54%** (ICVT model), with ensembles of Swin + ViT + EfficientNetV2 reaching **76.19%**. RTR_Lite_MobileNetV2 achieves **82%** on PlantDoc with its multi-attention architecture, representing the strongest lightweight model result.
+**Pure cross-domain transfer** (train on PlantVillage, test on PlantDoc, no target data access) peaks at just **68%** with ViT-MoE (Salman et al., 2025). Standard MobileNetV2 zero-shot transfer yields a mere **~34%**, while careful two-phase fine-tuning reaches only **49.89%** weighted F1. The best in-domain PlantDoc accuracy (train and test on PlantDoc splits) is approximately **77.54%** (ICVT model), with ensembles of Swin + ViT + EfficientNetV2 reaching **76.19%**.
 
-**Unsupervised domain adaptation** methods improve cross-domain transfer substantially. MSUN (Wu et al., 2023) achieves **56.06%** on the cleaned 27-class Cropped PlantDoc using multi-representation subdomain alignment with LMMD. Tunio et al. (2024) push this to approximately **80%** using Wasserstein distance-based domain adaptation combined with MViT-fused convolutions, though on an augmented/cropped version of PlantDoc (10,958 samples), complicating direct comparison.
+> ⚠️ **Critical Clarification (Updated April 2026):** RTR_Lite_MobileNetV2's **82%** is **IN-DOMAIN** (trains ON PlantDoc) — NOT cross-domain transfer. This result is not comparable to PV→PD domain adaptation methods. See [evaluation_protocol_comparison.md](evaluation_protocol_comparison.md) for detailed analysis.
+
+**Unsupervised domain adaptation** methods improve cross-domain transfer substantially. MSUN (Wu et al., 2023) achieves **56.06%** on **Cropped PlantDoc** (5,601 images, **20 overlapping classes only**) using multi-representation subdomain alignment with LMMD. MSUN uses **transductive evaluation** (same images for DA and testing) which is standard in UDA literature but methodologically weaker than held-out test sets. Tunio et al. (2024) push this to approximately **80%** using Wasserstein distance-based domain adaptation combined with MViT-fused convolutions, though on an augmented/cropped version of PlantDoc (10,958 samples), complicating direct comparison.
+
+**PlantDoc Dataset Versions:**
+- **Original PlantDoc:** 2,598 images, 27 classes, complex backgrounds, multiple leaves per image
+- **Cropped PlantDoc (C-PD):** ~8,897→5,601 images (after cleaning), created by cropping each bounding box, single isolated leaf per image — EASIER than original
+- **Augmented Cropped PlantDoc:** ~10,958 images (used by Tunio et al.) — even easier due to more data
 
 Several factors explain the persistent gap. PlantDoc suffers from **annotation quality issues** (non-expert labeling, misclassified images), **background complexity** (natural field conditions vs. PlantVillage's uniform backgrounds), **class distribution mismatch** (27 vs. 38 classes with partial overlap), and **extreme data scarcity** (2,598 images vs. 54,305). Background removal alone provides roughly a **12% accuracy boost** on cluttered field images, confirming that models often learn background texture rather than disease features.
 
@@ -98,7 +105,7 @@ The most promising approaches to bridging the lab-to-field gap fall into several
 
 Based on thorough analysis of the 2023–2025 literature, these critical gaps emerge:
 
-- **No lightweight model (<10M params) has been tested with explicit domain adaptation from PlantVillage to PlantDoc.** MSUN uses ResNet, Tunio uses heavyweight MViT-CNN, and ViT-MoE uses standard ViT. Combining lightweight architectures (MobileNetV3, ShuffleNetV2, GhostNet) with UDA techniques is essentially uncharted territory.
+- **No lightweight model (<10M params) has been tested with explicit domain adaptation from PlantVillage to PlantDoc.** MSUN uses ResNet-50 (~25M params), Tunio uses heavyweight MViT-CNN, and ViT-MoE uses ViT-Base (~86M params). Combining lightweight architectures (MobileNetV3, ShuffleNetV2, GhostNet) with UDA techniques is essentially uncharted territory. **Our work (ShuffleNetV2 + SimAM + MMD, 1.8M params) fills this gap.**
 
 - **Attention mechanism integration with domain adaptation is unexplored.** Papers either add attention for in-domain accuracy or apply domain adaptation without attention—no work combines both for the cross-domain plant disease problem.
 
@@ -199,4 +206,12 @@ The research landscape reveals a paradox: lightweight models have achieved near-
 
 Three novel insights emerge from this synthesis. First, **attention mechanism effectiveness is architecture-dependent**—CBAM hurts MobileNetV2 while SE helps it—so careful ablation is essential, not just stacking attention modules. Second, **domain-specific pretraining** (on Pl@ntNet-300K or PDDD rather than ImageNet) consistently outperforms standard transfer learning but hasn't been combined with lightweight architectures for cross-domain evaluation. Third, the **newer efficient architectures** (FastViT, EdgeNeXt, TinyViT, EfficientFormer) represent completely unexplored territory for plant disease—benchmarking even one of these against established lightweight models on both PlantVillage and PlantDoc would be novel.
 
-The strongest feasible contribution combines a lightweight backbone (MobileNetV3-Small or GhostNet), a parameter-efficient attention module (SimAM or ECA), an aggressive augmentation pipeline targeting domain shift (CutMix + RandAugment + background perturbation), and a simple domain alignment loss (MMD)—all evaluated on the PlantVillage→PlantDoc benchmark with explicit model size constraints (<5M parameters). No published paper occupies this specific intersection, and every component is implementable within the 8-day timeline. Target **beating the 82% PlantDoc barrier** set by RTR_Lite_MobileNetV2, or at minimum demonstrating the first systematic domain adaptation results for a sub-5M-parameter model on this benchmark.
+The strongest feasible contribution combines a lightweight backbone (MobileNetV3-Small or GhostNet), a parameter-efficient attention module (SimAM or ECA), an aggressive augmentation pipeline targeting domain shift (CutMix + RandAugment + background perturbation), and a simple domain alignment loss (MMD)—all evaluated on the PlantVillage→PlantDoc benchmark with explicit model size constraints (<5M parameters). No published paper occupies this specific intersection, and every component is implementable within the 8-day timeline.
+
+> ⚠️ **Updated Target (April 2026):** The 82% RTR_Lite result is **IN-DOMAIN** and not comparable. Fair cross-domain comparison targets are:
+> - **MSUN:** 56.06% on Cropped PlantDoc (20 classes, 25M params, transductive)
+> - **ViT-MoE:** 68% on PlantDoc subset (~86M params, no explicit DA)
+>
+> Our contribution: **First sub-5M parameter model with explicit UDA on original PlantDoc (27 classes)**.
+> Best result: **27.97%** with 1.8M params — highest **parameter efficiency** (15.5% acc per million params).
+> See [evaluation_protocol_comparison.md](evaluation_protocol_comparison.md) for comprehensive comparison.

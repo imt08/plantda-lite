@@ -288,17 +288,44 @@ def get_unlabeled_plantdoc_loader(
     batch_size: int = BATCH_SIZE,
     num_workers: int = NUM_WORKERS,
     debug: bool = False,
+    transductive: bool = False,
 ) -> DataLoader:
     """
     Get PlantDoc loader for domain adaptation (unlabeled, for MMD).
 
     We use PlantDoc images without labels for unsupervised domain adaptation.
+
+    Args:
+        batch_size: Batch size
+        num_workers: Number of worker processes
+        debug: If True, use only DEBUG_MAX_SAMPLES samples
+        transductive: If True, use ALL PlantDoc images (train + test) for MMD.
+                      This matches MSUN's evaluation protocol where the same
+                      images are used for domain adaptation and evaluation.
+                      If False (default), use only train split (inductive protocol).
+
+    Returns:
+        DataLoader for unlabeled PlantDoc
     """
-    # Use train split if available, else test
-    try:
-        dataset = PlantDocDataset(split="train")
-    except FileNotFoundError:
-        dataset = PlantDocDataset(split="test")
+    if transductive:
+        # Load both train and test splits and combine them
+        print("  Loading PlantDoc in transductive mode (train + test combined)...")
+        try:
+            train_dataset = PlantDocDataset(split="train")
+            test_dataset = PlantDocDataset(split="test")
+            # Combine datasets using ConcatDataset
+            from torch.utils.data import ConcatDataset
+            dataset = ConcatDataset([train_dataset, test_dataset])
+            print(f"  Combined dataset: {len(dataset)} images (train: {len(train_dataset)}, test: {len(test_dataset)})")
+        except FileNotFoundError:
+            print("  Warning: Could not load both splits, falling back to test only")
+            dataset = PlantDocDataset(split="test")
+    else:
+        # Use train split only (inductive protocol - our default)
+        try:
+            dataset = PlantDocDataset(split="train")
+        except FileNotFoundError:
+            dataset = PlantDocDataset(split="test")
 
     if debug:
         indices = list(range(min(DEBUG_MAX_SAMPLES, len(dataset))))

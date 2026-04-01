@@ -247,6 +247,40 @@ Keep a simple log to track GPU spending:
 
 ---
 
+## Evaluation Protocol Notes
+
+See [evaluation_protocol_comparison.md](evaluation_protocol_comparison.md) for comprehensive comparison with literature.
+
+### Key Protocol Differences from Literature
+
+| Aspect | Our Protocol | MSUN / Standard UDA |
+|--------|--------------|---------------------|
+| Target data for DA | PD train split only | All target images |
+| Test set | PD test split (held-out) | Same as DA images |
+| Classes evaluated | All 27 PD classes | 20 overlapping classes |
+| Dataset version | Original PlantDoc | Cropped PlantDoc |
+
+### Evaluation Commands
+
+```bash
+# Standard evaluation (our protocol - stricter, 27 classes)
+python src/evaluate.py --checkpoint checkpoints/shufflenetv2_simam_mmd_best.pth --dataset plantdoc
+
+# 20-class evaluation (for MSUN comparison) - no retraining needed
+python src/evaluate.py --checkpoint checkpoints/shufflenetv2_simam_mmd_best.pth --dataset plantdoc --overlapping_only
+
+# Transductive training (MSUN-style) - requires retraining
+python src/train.py --experiment shufflenetv2_simam_mmd_transductive
+# Then evaluate on ALL PlantDoc (same images used for MMD)
+python src/evaluate.py --checkpoint checkpoints/shufflenetv2_simam_mmd_transductive_best.pth --dataset plantdoc --pd_split all
+```
+
+**Reporting Strategy:** Report BOTH 27-class and 20-class results in the paper:
+- **Primary (strict):** 27-class evaluation — shows real-world capability
+- **Secondary (comparable):** 20-class evaluation — enables fair MSUN comparison
+
+---
+
 ## Troubleshooting
 
 ### "CUDA out of memory"

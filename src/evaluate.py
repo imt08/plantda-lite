@@ -174,12 +174,63 @@ def get_plantdoc_to_plantvillage_mapping() -> Dict[str, str]:
     }
 
 
+def get_overlapping_classes() -> List[str]:
+    """
+    Get the ~20 PlantDoc classes that have clear overlap with PlantVillage.
+
+    These are the classes used by MSUN and other papers for fair comparison.
+    We exclude classes where the mapping is ambiguous or the PlantVillage
+    class doesn't exist (though in our case all 27 map).
+
+    For MSUN comparison, we use classes where both datasets have the same
+    disease/healthy distinction, excluding "healthy-only" classes that might
+    be ambiguous.
+
+    Returns:
+        List of PlantDoc class names that overlap cleanly with PlantVillage.
+    """
+    # These 20 classes have unambiguous disease-specific mappings
+    # Excludes some "healthy" classes that could be ambiguous
+    return [
+        # Apple (3 classes - all have specific diseases/healthy)
+        'Apple Scab Leaf',
+        'Apple leaf',
+        'Apple rust leaf',
+        # Bell pepper (2 classes)
+        'Bell_pepper leaf',
+        'Bell_pepper leaf spot',
+        # Corn (3 classes - all disease-specific)
+        'Corn Gray leaf spot',
+        'Corn leaf blight',
+        'Corn rust leaf',
+        # Potato (2 classes - both disease-specific)
+        'Potato leaf early blight',
+        'Potato leaf late blight',
+        # Squash (1 class - disease-specific)
+        'Squash Powdery mildew leaf',
+        # Tomato (9 classes - mix of healthy and diseases)
+        'Tomato Early blight leaf',
+        'Tomato Septoria leaf spot',
+        'Tomato leaf',
+        'Tomato leaf bacterial spot',
+        'Tomato leaf late blight',
+        'Tomato leaf mosaic virus',
+        'Tomato leaf yellow virus',
+        'Tomato mold leaf',
+        'Tomato two spotted spider mites leaf',
+        # Grape (2 classes)
+        'grape leaf',
+        'grape leaf black rot',
+    ]
+
+
 def evaluate_zero_shot(
     model: nn.Module,
     device: torch.device,
     plantvillage_classes: List[str],
     split: str = "test",
     debug: bool = False,
+    overlapping_only: bool = False,
 ) -> Dict[str, Any]:
     """
     Evaluate model on PlantDoc in zero-shot setting.
@@ -194,18 +245,20 @@ def evaluate_zero_shot(
         plantvillage_classes: Class names from PlantVillage
         split: "test", "train", or "all" (combines both splits)
         debug: Debug mode with small subset
+        overlapping_only: If True, evaluate only on ~20 overlapping classes (for MSUN comparison)
 
     Returns:
         Dictionary with evaluation metrics
     """
-    print("\nZero-shot evaluation on PlantDoc...")
+    class_mode = "overlapping (20)" if overlapping_only else "all (27)"
+    print(f"\nZero-shot evaluation on PlantDoc ({class_mode} classes)...")
 
     # Load PlantDoc
     # "all" is handled by evaluating train+test separately and merging counts
     # to avoid label index mismatch between splits.
     if split == "all":
-        results_test = evaluate_zero_shot(model, device, plantvillage_classes, split="test", debug=debug)
-        results_train = evaluate_zero_shot(model, device, plantvillage_classes, split="train", debug=debug)
+        results_test = evaluate_zero_shot(model, device, plantvillage_classes, split="test", debug=debug, overlapping_only=overlapping_only)
+        results_train = evaluate_zero_shot(model, device, plantvillage_classes, split="train", debug=debug, overlapping_only=overlapping_only)
         n_correct = round(results_test['accuracy'] / 100 * results_test['num_samples']) + \
                     round(results_train['accuracy'] / 100 * results_train['num_samples'])
         n_total = results_test['num_samples'] + results_train['num_samples']
@@ -213,9 +266,10 @@ def evaluate_zero_shot(
             'accuracy': n_correct / n_total * 100 if n_total > 0 else 0.0,
             'num_samples': n_total,
             'num_skipped': results_test['num_skipped'] + results_train['num_skipped'],
-            'plantdoc_classes': 28,
-            'mapped_classes': 28,
-            'note': 'Accuracy on full PlantDoc (train+test) using verified class mapping',
+            'plantdoc_classes': results_test['plantdoc_classes'],
+            'mapped_classes': results_test['mapped_classes'],
+            'overlapping_only': overlapping_only,
+            'note': f'Accuracy on full PlantDoc (train+test) using {"overlapping" if overlapping_only else "all"} classes',
         }
     else:
         plantdoc_loader = get_plantdoc_loader(split=split, debug=debug)
@@ -229,8 +283,17 @@ def evaluate_zero_shot(
     pd_to_pv_names = get_plantdoc_to_plantvillage_mapping()
     pv_name_to_idx = {name: idx for idx, name in enumerate(plantvillage_classes)}
 
+    # Get overlapping classes if filtering
+    overlapping_classes = set(get_overlapping_classes()) if overlapping_only else None
+    if overlapping_only:
+        print(f"Filtering to {len(overlapping_classes)} overlapping classes")
+
     pd_to_pv_idx = {}
     for pd_idx, pd_class in enumerate(plantdoc_classes):
+        # Skip non-overlapping classes if filtering
+        if overlapping_only and pd_class not in overlapping_classes:
+            continue
+
         pv_class = pd_to_pv_names.get(pd_class)
         if pv_class and pv_class in pv_name_to_idx:
             pd_to_pv_idx[pd_idx] = pv_name_to_idx[pv_class]
@@ -273,7 +336,8 @@ def evaluate_zero_shot(
         'num_skipped': unmapped_count,
         'plantdoc_classes': len(plantdoc_classes),
         'mapped_classes': len(pd_to_pv_idx),
-        'note': 'Accuracy using verified manual PlantDoc->PlantVillage class mapping',
+        'overlapping_only': overlapping_only,
+        'note': f'Accuracy using {"overlapping (20)" if overlapping_only else "all (27)"} PlantDoc classes',
     }
 
     return metrics
@@ -315,6 +379,7 @@ def evaluate_checkpoint(
     pd_split: str = "test",
     use_tta: bool = False,
     debug: bool = False,
+    overlapping_only: bool = False,
 ) -> Dict[str, Any]:
     """
     Evaluate a checkpoint on specified dataset.
@@ -322,8 +387,10 @@ def evaluate_checkpoint(
     Args:
         checkpoint_path: Path to model checkpoint
         dataset: "plantvillage" or "plantdoc"
+        pd_split: PlantDoc split ("test", "train", "all")
         use_tta: Whether to use test-time augmentation
         debug: Debug mode
+        overlapping_only: If True, evaluate only on ~20 overlapping classes (for MSUN comparison)
 
     Returns:
         Evaluation results
@@ -351,7 +418,8 @@ def evaluate_checkpoint(
         results['dataset'] = 'plantvillage'
 
     elif dataset == "plantdoc":
-        print("\nEvaluating on PlantDoc (zero-shot)...")
+        class_mode = "overlapping" if overlapping_only else "all"
+        print(f"\nEvaluating on PlantDoc (zero-shot, {class_mode} classes)...")
         pv_dataset = PlantVillageDataset()
 
         results = evaluate_zero_shot(
@@ -359,8 +427,9 @@ def evaluate_checkpoint(
             plantvillage_classes=pv_dataset.classes,
             split=pd_split,
             debug=debug,
+            overlapping_only=overlapping_only,
         )
-        results['dataset'] = f'plantdoc_{pd_split}'
+        results['dataset'] = f'plantdoc_{pd_split}{"_overlapping" if overlapping_only else ""}'
 
     else:
         raise ValueError(f"Unknown dataset: {dataset}")
@@ -450,6 +519,8 @@ def main():
     parser.add_argument('--pd_split', type=str, default='test',
                         choices=['test', 'train', 'all'],
                         help='PlantDoc split: test (n=236), train (n=2342), all (n=2578)')
+    parser.add_argument('--overlapping_only', action='store_true',
+                        help='Evaluate only on ~20 overlapping classes (for MSUN comparison)')
     parser.add_argument('--tta', action='store_true',
                         help='Use test-time augmentation')
     parser.add_argument('--eval_all_baselines', action='store_true',
@@ -470,14 +541,16 @@ def main():
             pd_split=args.pd_split,
             use_tta=args.tta,
             debug=args.debug,
+            overlapping_only=args.overlapping_only,
         )
 
         # Save individual results
         checkpoint_name = Path(args.checkpoint).stem
         split_suffix = f"_pd{args.pd_split}" if args.dataset == 'plantdoc' else ""
+        overlap_suffix = "_overlapping" if args.overlapping_only else ""
         save_results(
             results,
-            f"{checkpoint_name}_{args.dataset}_eval{split_suffix}",
+            f"{checkpoint_name}_{args.dataset}_eval{split_suffix}{overlap_suffix}",
             subdir="baselines",
         )
     else:

@@ -223,6 +223,20 @@ def get_experiment_config(experiment_name: str) -> dict:
             "use_mmd": True,
             "mmd_weight": MMD_WEIGHT,
         },
+
+        # Day 4+: Transductive MMD (MSUN-style, for fair comparison)
+        # Uses ALL PlantDoc images for MMD alignment (train + test combined)
+        "shufflenetv2_simam_mmd_transductive": {
+            **base_config,
+            "batch_size": MMD_BATCH_SIZE,
+            "model": "shufflenetv2",
+            "use_simam": True,
+            "use_randaugment": False,
+            "use_cutmix": False,
+            "use_mmd": True,
+            "mmd_weight": MMD_WEIGHT,
+            "mmd_transductive": True,
+        },
     }
 
     if experiment_name not in experiments:
@@ -245,4 +259,5 @@ def list_experiments():
         "full_model",
         "shufflenetv2_simam_mmd",
         "shufflenetv2_full",
+        "shufflenetv2_simam_mmd_transductive",
     ]
