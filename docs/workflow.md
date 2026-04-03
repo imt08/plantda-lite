@@ -84,7 +84,7 @@ git push
 git clone https://github.com/imt08/plantda-lite /workspace
 cd /workspace
 
-# Configure Kaggle credentials (required for dataset download)
+# Configure Kaggle credentials BEFORE running setup.sh (required for dataset download)
 # Option A: Copy from local machine (run from YOUR LOCAL MACHINE):
 #   scp -P <PORT> ~/.kaggle/kaggle.json root@<IP>:~/.kaggle/kaggle.json
 #
@@ -243,7 +243,8 @@ Keep a simple log to track GPU spending:
 | Mar 18 | ~4.5 hrs | Baselines + SimAM + BG seg | ~$3.00 |
 | Mar 19 | ~3 hrs | Augmentation experiments | ~$2.00 |
 | Mar 31 | ~3.5 hrs | MMD experiments + TTA + Grad-CAM | ~$2.50 |
-| **Total** | **~11 hrs** | | **~$7.50** |
+| Apr 3 | ~2.5 hrs | Overlapping-class eval + transductive MMD | ~$2.50 |
+| **Total** | **~13.5 hrs** | | **~$10.00** |
 
 ---
 

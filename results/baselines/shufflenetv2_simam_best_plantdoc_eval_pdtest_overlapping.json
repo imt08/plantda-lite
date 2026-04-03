@@ -1,0 +1,22 @@
+{
+  "accuracy": 23.497267759562842,
+  "num_samples": 183,
+  "num_skipped": 53,
+  "plantdoc_classes": 27,
+  "mapped_classes": 21,
+  "overlapping_only": true,
+  "note": "Accuracy using overlapping (20) PlantDoc classes",
+  "dataset": "plantdoc_test_overlapping",
+  "checkpoint": "checkpoints/shufflenetv2_simam_best.pth",
+  "model_config": {
+    "model_name": "shufflenetv2",
+    "use_simam": true,
+    "use_randaugment": false,
+    "use_cutmix": false,
+    "lr": 0.001,
+    "batch_size": 64
+  },
+  "use_tta": false,
+  "experiment_name": "shufflenetv2_simam_best_plantdoc_eval_pdtest_overlapping",
+  "timestamp": "2026-04-03T12:42:40.413823"
+}

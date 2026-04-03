@@ -1,0 +1,25 @@
+{
+  "accuracy": 20.403413498836308,
+  "num_samples": 2578,
+  "num_skipped": 0,
+  "plantdoc_classes": 27,
+  "mapped_classes": 27,
+  "overlapping_only": false,
+  "note": "Accuracy on full PlantDoc (train+test) using all classes",
+  "dataset": "plantdoc_all",
+  "checkpoint": "checkpoints/shufflenetv2_simam_mmd_transductive_best.pth",
+  "model_config": {
+    "model_name": "shufflenetv2",
+    "use_simam": true,
+    "use_randaugment": false,
+    "use_cutmix": false,
+    "use_mmd": true,
+    "use_bgswap": false,
+    "mmd_transductive": true,
+    "lr": 0.001,
+    "batch_size": 128
+  },
+  "use_tta": false,
+  "experiment_name": "shufflenetv2_simam_mmd_transductive_best_plantdoc_eval_pdall",
+  "timestamp": "2026-04-03T13:58:36.358912"
+}
