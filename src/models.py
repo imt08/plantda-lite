@@ -423,6 +423,62 @@ class ShuffleNetV2(nn.Module):
 
 
 # =============================================================================
+# ResNet-50 (Teacher model for KD+DA)
+# =============================================================================
+
+class ResNet50Teacher(nn.Module):
+    """
+    ResNet-50 teacher model for knowledge distillation.
+
+    Parameters: ~25M (not lightweight — used only as teacher)
+    Used for KD+DA experiments: train with transductive LMMD,
+    then distill to ShuffleNetV2 student.
+    """
+
+    def __init__(
+        self,
+        num_classes: int = NUM_CLASSES,
+        pretrained: bool = True,
+    ):
+        super().__init__()
+
+        weights = models.ResNet50_Weights.IMAGENET1K_V1 if pretrained else None
+        self.backbone = models.resnet50(weights=weights)
+
+        # Feature dimension before classifier
+        self.feature_dim = self.backbone.fc.in_features  # 2048
+
+        # Remove original classifier
+        self.backbone.fc = nn.Identity()
+
+        # New classifier
+        self.classifier = nn.Sequential(
+            nn.Linear(self.feature_dim, 512),
+            nn.ReLU(inplace=True),
+            nn.Dropout(p=0.3),
+            nn.Linear(512, num_classes),
+        )
+
+    def forward_features(self, x: torch.Tensor) -> torch.Tensor:
+        """Extract features before classifier (for MMD/LMMD)."""
+        x = self.backbone.conv1(x)
+        x = self.backbone.bn1(x)
+        x = self.backbone.relu(x)
+        x = self.backbone.maxpool(x)
+        x = self.backbone.layer1(x)
+        x = self.backbone.layer2(x)
+        x = self.backbone.layer3(x)
+        x = self.backbone.layer4(x)
+        x = self.backbone.avgpool(x)
+        x = torch.flatten(x, 1)
+        return x
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        features = self.forward_features(x)
+        return self.classifier(features)
+
+
+# =============================================================================
 # Model Factory
 # =============================================================================
 
@@ -457,8 +513,10 @@ def get_model(
         return GhostNet(num_classes, pretrained, use_simam)
     elif model_name == "shufflenetv2":
         return ShuffleNetV2(num_classes, pretrained, use_simam)
+    elif model_name == "resnet50":
+        return ResNet50Teacher(num_classes, pretrained)
     else:
-        raise ValueError(f"Unknown model: {model_name}. Available: mobilenetv3_small, ghostnet, shufflenetv2")
+        raise ValueError(f"Unknown model: {model_name}. Available: mobilenetv3_small, ghostnet, shufflenetv2, resnet50")
 
 
 def count_parameters(model: nn.Module) -> int:

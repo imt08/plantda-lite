@@ -237,6 +237,29 @@ def get_experiment_config(experiment_name: str) -> dict:
             "mmd_weight": MMD_WEIGHT,
             "mmd_transductive": True,
         },
+
+        # LMMD experiments (class-conditional MMD)
+        "shufflenetv2_simam_lmmd": {
+            **base_config,
+            "batch_size": MMD_BATCH_SIZE,
+            "model": "shufflenetv2",
+            "use_simam": True,
+            "use_randaugment": False,
+            "use_cutmix": False,
+            "use_lmmd": True,
+            "mmd_weight": MMD_WEIGHT,
+        },
+        "shufflenetv2_simam_lmmd_transductive": {
+            **base_config,
+            "batch_size": MMD_BATCH_SIZE,
+            "model": "shufflenetv2",
+            "use_simam": True,
+            "use_randaugment": False,
+            "use_cutmix": False,
+            "use_lmmd": True,
+            "mmd_weight": MMD_WEIGHT,
+            "mmd_transductive": True,
+        },
     }
 
     if experiment_name not in experiments:
@@ -260,4 +283,6 @@ def list_experiments():
         "shufflenetv2_simam_mmd",
         "shufflenetv2_full",
         "shufflenetv2_simam_mmd_transductive",
+        "shufflenetv2_simam_lmmd",
+        "shufflenetv2_simam_lmmd_transductive",
     ]

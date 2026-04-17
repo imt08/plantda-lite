@@ -47,7 +47,7 @@ from config import (
 from dataset import get_plantvillage_loaders
 from models import get_model, count_parameters
 from augmentations import cutmix_data, cutmix_criterion
-from losses import MMDLoss
+from losses import MMDLoss, LMMDLoss
 from utils import (
     AverageMeter,
     accuracy,
@@ -103,7 +103,7 @@ def train_one_epoch(
             loss = criterion(outputs, labels)
             acc = accuracy(outputs, labels)[0]
 
-        # MMD domain adaptation loss
+        # Domain adaptation loss (MMD or LMMD)
         if target_iter is not None:
             try:
                 target_images, _ = next(target_iter)
@@ -113,7 +113,12 @@ def train_one_epoch(
             target_images = target_images.to(device)
             source_feats = model.forward_features(images)
             target_feats = model.forward_features(target_images)
-            loss = loss + mmd_loss_fn(source_feats, target_feats)
+            if isinstance(mmd_loss_fn, LMMDLoss):
+                # LMMD needs source labels and target logits
+                target_logits = model.classifier(target_feats)
+                loss = loss + mmd_loss_fn(source_feats, target_feats, labels, target_logits)
+            else:
+                loss = loss + mmd_loss_fn(source_feats, target_feats)
 
         # Backward pass
         optimizer.zero_grad()
@@ -165,6 +170,7 @@ def train(
     use_randaugment: bool = False,
     use_cutmix: bool = False,
     use_mmd: bool = False,
+    use_lmmd: bool = False,
     use_bgswap: bool = False,
     mmd_weight: float = 0.1,
     mmd_transductive: bool = False,
@@ -217,10 +223,12 @@ def train(
             components.append("cutmix")
         if use_bgswap:
             components.append("bgswap")
-        if use_mmd:
+        if use_lmmd:
+            components.append("lmmd")
+        elif use_mmd:
             components.append("mmd")
-            if mmd_transductive:
-                components.append("transductive")
+        if (use_mmd or use_lmmd) and mmd_transductive:
+            components.append("transductive")
         experiment_name = "_".join(components)
 
     print(f"\n{'='*60}")
@@ -237,19 +245,23 @@ def train(
     )
     print(f"Train batches: {len(train_loader)}, Val batches: {len(val_loader)}")
 
-    # MMD: load unlabeled PlantDoc for target domain
+    # Domain adaptation: load unlabeled PlantDoc for target domain
     target_loader = None
     mmd_loss_fn = None
-    if use_mmd:
+    if use_mmd or use_lmmd:
         from dataset import get_unlabeled_plantdoc_loader
         target_loader = get_unlabeled_plantdoc_loader(
             batch_size=batch_size,
             debug=debug,
             transductive=mmd_transductive,
         )
-        mmd_loss_fn = MMDLoss(weight=mmd_weight)
         mode = "transductive (all PD)" if mmd_transductive else "inductive (PD train only)"
-        print(f"MMD enabled (weight={mmd_weight}, mode={mode}), target batches: {len(target_loader)}")
+        if use_lmmd:
+            mmd_loss_fn = LMMDLoss(weight=mmd_weight, num_classes=NUM_CLASSES)
+            print(f"LMMD enabled (weight={mmd_weight}, mode={mode}), target batches: {len(target_loader)}")
+        else:
+            mmd_loss_fn = MMDLoss(weight=mmd_weight)
+            print(f"MMD enabled (weight={mmd_weight}, mode={mode}), target batches: {len(target_loader)}")
 
     # Model
     print(f"\nCreating model: {model_name} (SimAM: {use_simam})")
@@ -322,6 +334,7 @@ def train(
                     'use_randaugment': use_randaugment,
                     'use_cutmix': use_cutmix,
                     'use_mmd': use_mmd,
+                    'use_lmmd': use_lmmd,
                     'use_bgswap': use_bgswap,
                     'mmd_transductive': mmd_transductive,
                     'lr': lr,
@@ -348,6 +361,7 @@ def train(
         'use_randaugment': use_randaugment,
         'use_cutmix': use_cutmix,
         'use_mmd': use_mmd,
+        'use_lmmd': use_lmmd,
         'use_bgswap': use_bgswap,
         'mmd_transductive': mmd_transductive,
         'parameters': num_params,
@@ -370,7 +384,7 @@ def main():
 
     # Model arguments
     parser.add_argument('--model', type=str, default='mobilenetv3_small',
-                        choices=['mobilenetv3_small', 'ghostnet', 'shufflenetv2'],
+                        choices=['mobilenetv3_small', 'ghostnet', 'shufflenetv2', 'resnet50'],
                         help='Model architecture')
     parser.add_argument('--use_simam', action='store_true',
                         help='Add SimAM attention module')
@@ -384,8 +398,10 @@ def main():
                         help='Use background swap augmentation (requires pre-computed masks)')
     parser.add_argument('--use_mmd', action='store_true',
                         help='Use MMD domain adaptation loss with unlabeled PlantDoc')
+    parser.add_argument('--use_lmmd', action='store_true',
+                        help='Use LMMD (class-conditional MMD) instead of global MMD')
     parser.add_argument('--mmd_weight', type=float, default=0.1,
-                        help='Weight for MMD loss (default: 0.1)')
+                        help='Weight for MMD/LMMD loss (default: 0.1)')
     parser.add_argument('--mmd_transductive', action='store_true',
                         help='Use ALL PlantDoc images for MMD (transductive/MSUN-style). '
                              'Default uses only train split (inductive protocol).')
@@ -426,6 +442,7 @@ def main():
             use_cutmix=config.get('use_cutmix', False),
             use_bgswap=config.get('use_bgswap', False),
             use_mmd=config.get('use_mmd', False),
+            use_lmmd=config.get('use_lmmd', False),
             mmd_weight=config.get('mmd_weight', 0.1),
             mmd_transductive=config.get('mmd_transductive', False),
             epochs=config.get('epochs', EPOCHS),
@@ -444,6 +461,7 @@ def main():
             use_cutmix=args.use_cutmix,
             use_bgswap=args.use_bgswap,
             use_mmd=args.use_mmd,
+            use_lmmd=args.use_lmmd,
             mmd_weight=args.mmd_weight,
             mmd_transductive=args.mmd_transductive,
             epochs=args.epochs,

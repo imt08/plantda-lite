@@ -330,6 +330,23 @@ def evaluate_zero_shot(
 
     accuracy = (predictions == labels_pv).mean() * 100 if len(predictions) > 0 else 0.0
 
+    # Build per-class accuracy using PlantDoc class names
+    # Invert the mapping to go from PV index -> PD class name(s)
+    pv_idx_to_pd_names = {}
+    for pd_idx, pv_idx in pd_to_pv_idx.items():
+        pv_idx_to_pd_names[pv_idx] = plantdoc_classes[pd_idx]
+
+    per_class = {}
+    for pv_idx, pd_name in pv_idx_to_pd_names.items():
+        mask = labels_pv == pv_idx
+        if mask.sum() > 0:
+            cls_acc = (predictions[mask] == labels_pv[mask]).mean() * 100
+            per_class[pd_name] = {
+                'accuracy': float(cls_acc),
+                'count': int(mask.sum()),
+                'correct': int((predictions[mask] == labels_pv[mask]).sum()),
+            }
+
     metrics = {
         'accuracy': accuracy,
         'num_samples': len(predictions),
@@ -337,6 +354,7 @@ def evaluate_zero_shot(
         'plantdoc_classes': len(plantdoc_classes),
         'mapped_classes': len(pd_to_pv_idx),
         'overlapping_only': overlapping_only,
+        'per_class': per_class,
         'note': f'Accuracy using {"overlapping (20)" if overlapping_only else "all (27)"} PlantDoc classes',
     }
 
@@ -521,6 +539,8 @@ def main():
                         help='PlantDoc split: test (n=236), train (n=2342), all (n=2578)')
     parser.add_argument('--overlapping_only', action='store_true',
                         help='Evaluate only on ~20 overlapping classes (for MSUN comparison)')
+    parser.add_argument('--per_class', action='store_true',
+                        help='Print per-class accuracy breakdown (requires --dataset plantdoc)')
     parser.add_argument('--tta', action='store_true',
                         help='Use test-time augmentation')
     parser.add_argument('--eval_all_baselines', action='store_true',
@@ -544,13 +564,34 @@ def main():
             overlapping_only=args.overlapping_only,
         )
 
+        # Print per-class breakdown if requested
+        if args.per_class and 'per_class' in results:
+            print(f"\n{'='*60}")
+            print(f"Per-Class Accuracy Breakdown (n={results['num_samples']})")
+            print(f"{'='*60}")
+            print(f"{'Class':<45} {'Acc':>7} {'Correct':>8} {'Total':>6}")
+            print(f"{'-'*60}")
+            sorted_classes = sorted(results['per_class'].items(),
+                                    key=lambda x: x[1]['accuracy'], reverse=True)
+            for cls_name, cls_data in sorted_classes:
+                print(f"{cls_name:<45} {cls_data['accuracy']:>6.1f}% "
+                      f"{cls_data['correct']:>7}/{cls_data['count']:<5}")
+            # Summary stats
+            accs = [c['accuracy'] for _, c in sorted_classes]
+            zero_classes = sum(1 for a in accs if a == 0.0)
+            print(f"{'-'*60}")
+            print(f"Classes with >0% accuracy: {len(accs) - zero_classes}/{len(accs)}")
+            print(f"Mean per-class accuracy: {np.mean(accs):.1f}%")
+            print(f"Median per-class accuracy: {np.median(accs):.1f}%")
+
         # Save individual results
         checkpoint_name = Path(args.checkpoint).stem
         split_suffix = f"_pd{args.pd_split}" if args.dataset == 'plantdoc' else ""
         overlap_suffix = "_overlapping" if args.overlapping_only else ""
+        per_class_suffix = "_perclass" if args.per_class else ""
         save_results(
             results,
-            f"{checkpoint_name}_{args.dataset}_eval{split_suffix}{overlap_suffix}",
+            f"{checkpoint_name}_{args.dataset}_eval{split_suffix}{overlap_suffix}{per_class_suffix}",
             subdir="baselines",
         )
     else:
