@@ -581,7 +581,7 @@ Expected output: filled 21-cls column for all 11 checkpoints + per-class breakdo
 
 ### Phase 1: LMMD Experiment (~90-120 min, ~$1.00-1.35) 🚀
 
-**Status:** [ ] Not started
+**Status:** [❌] Failed — training collapse
 
 **What:** Train ShuffleNetV2 + SimAM with LMMD (class-conditional MMD) instead of global MMD.
 Same inductive protocol — PD train split for alignment, test split held out.
@@ -599,7 +599,15 @@ python src/evaluate.py \
 
 | Experiment | Status | PV Val Acc | PD 27-cls | PD 21-cls | Notes |
 |------------|--------|------------|-----------|-----------|-------|
-| ShuffleNetV2 + SimAM + LMMD (inductive) | [ ] | — | — | — | Compare to 27.97% / 28.42% |
+| ShuffleNetV2 + SimAM + LMMD (inductive) | [❌] | 3.07% | — | — | Training collapse, early stopped at epoch 12 |
+
+**Finding:** LMMD failed completely due to the pseudo-label chicken-and-egg problem. At training start, the model outputs near-random logits on PlantDoc → pseudo-labels are garbage → LMMD loss is computed on meaningless class assignments → combined loss corrupted from epoch 1. Loss stuck at 3.636 ≈ ln(38) (uniform random entropy for 38 classes) throughout. Model never learned anything meaningful.
+
+**Root cause:** LMMD requires a reasonably trained model to generate reliable pseudo-labels, but the corrupted loss prevents the model from ever reaching that point. Fix would require warmup epochs, lower LMMD weight, or confidence-thresholded pseudo-labels — not pursued due to time constraints.
+
+**Logs saved:**
+- `results/baselines/shufflenetv2_simam_lmmd.json`
+- `results/training_logs/shufflenetv2_simam_lmmd_train.csv`
 
 ---
 

@@ -1,0 +1,55 @@
+{
+  "timestamp": "2026-04-18T16:28:32.184683",
+  "results": [
+    {
+      "checkpoint": "mobilenetv3_small_best.pth",
+      "acc_27": 19.06779661016949,
+      "acc_21": 16.39344262295082
+    },
+    {
+      "checkpoint": "ghostnet_best.pth",
+      "acc_27": 9.745762711864407,
+      "acc_21": 10.382513661202186
+    },
+    {
+      "checkpoint": "shufflenetv2_best.pth",
+      "acc_27": 22.033898305084744,
+      "acc_21": 20.21857923497268
+    },
+    {
+      "checkpoint": "shufflenetv2_simam_best.pth",
+      "acc_27": 22.45762711864407,
+      "acc_21": 23.497267759562842
+    },
+    {
+      "checkpoint": "shufflenetv2_simam_randaug_best.pth",
+      "acc_27": 22.45762711864407,
+      "acc_21": 23.497267759562842
+    },
+    {
+      "checkpoint": "shufflenetv2_simam_cutmix_best.pth",
+      "acc_27": 19.491525423728813,
+      "acc_21": 18.579234972677597
+    },
+    {
+      "checkpoint": "shufflenetv2_simam_randaug_cutmix_best.pth",
+      "acc_27": 19.491525423728813,
+      "acc_21": 18.579234972677597
+    },
+    {
+      "checkpoint": "shufflenetv2_simam_bgswap_best.pth",
+      "acc_27": 22.45762711864407,
+      "acc_21": 23.497267759562842
+    },
+    {
+      "checkpoint": "shufflenetv2_simam_mmd_best.pth",
+      "acc_27": 27.966101694915253,
+      "acc_21": 28.415300546448087
+    },
+    {
+      "checkpoint": "shufflenetv2_simam_mmd_transductive_best.pth",
+      "acc_27": 31.35593220338983,
+      "acc_21": 30.05464480874317
+    }
+  ]
+}
