@@ -129,9 +129,6 @@ def lmmd_loss(
     Returns:
         Scalar LMMD loss
     """
-    batch_s = source_features.size(0)
-    batch_t = target_features.size(0)
-
     # Target soft weights: softmax probabilities as class membership
     target_probs = F.softmax(target_logits, dim=1)  # (B_t, C)
 
@@ -152,18 +149,15 @@ def lmmd_loss(
         t_count = t_weight.sum()
 
         # Skip classes with no source samples or negligible target weight
-        if s_count < 1 or t_count < 0.5:
+        if s_count.item() < 1 or t_count.item() < 0.5:
             continue
 
-        # Weighted mean features for this class
         # Source: hard selection (only samples of class c)
         s_mask = s_weight > 0
         s_feats_c = source_features[s_mask]  # (n_c, D)
 
-        # Target: soft-weighted mean
-        # Weight each target feature by its probability of being class c
-        t_weight_norm = t_weight / (t_weight.sum() + 1e-8)  # normalize
-        t_feats_weighted = target_features * t_weight_norm.unsqueeze(1)  # (B_t, D)
+        # Target: normalize soft weights so they sum to 1 for this class
+        t_weight_norm = t_weight / (t_weight.sum() + 1e-8)
 
         # Compute MMD between source class c features and soft-weighted target
         # Use the weighted kernel approach for efficiency

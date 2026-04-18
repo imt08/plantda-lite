@@ -523,6 +523,163 @@ See [evaluation_protocol_comparison.md](evaluation_protocol_comparison.md) for c
 
 ---
 
+---
+
+## Paper Extension: Days 5–10 (Deadline ~April 24)
+
+**Status:** 🔄 In progress — code ready locally, GPU experiments pending
+**Goal:** Add LMMD + KD+DA experiments; switch to 21-class as primary metric.
+
+See [experiment_plan.md](experiment_plan.md) for full rationale and expected outcomes.
+
+---
+
+### Phase 0: Free Local Work (No GPU) 🖥️
+
+**Status:** [✅] Code written and committed
+
+| Task | Status | Notes |
+|------|--------|-------|
+| Add `--per_class` flag to evaluate.py | [✅] | Sorted per-class breakdown with counts |
+| Write `eval_all_overlapping.py` batch script | [✅] | Runs all 11 checkpoints on 27-cls + 21-cls |
+| Implement `LMMDLoss` in losses.py | [✅] | Class-conditional MMD with soft pseudo-labels |
+| Implement `KDLoss` in losses.py | [✅] | Temperature-scaled KL divergence |
+| Add LMMD support to train.py (`--use_lmmd`) | [✅] | Passes source labels + target logits |
+| Add `ResNet50Teacher` to models.py | [✅] | 25M params, ImageNet pretrained |
+| Write `train_kd.py` (teacher + student) | [✅] | `--step teacher/student/both` |
+| Add LMMD experiment configs to config.py | [✅] | `shufflenetv2_simam_lmmd` etc. |
+
+**Missing 21-cls numbers** (will be filled after Phase 0 GPU eval):
+
+| Model | 27-cls | 21-cls |
+|-------|--------|--------|
+| ShuffleNetV2 + SimAM + RandAugment | 22.46% | — |
+| ShuffleNetV2 + SimAM + CutMix | 19.49% | — |
+| ShuffleNetV2 + SimAM + RA + CM | 19.49% | — |
+| ShuffleNetV2 + SimAM + BgSwap | 22.46% | — |
+| ShuffleNetV2 + SimAM + RA + CM + MMD | 27.12% | — |
+
+---
+
+### Phase 0 GPU: Batch Re-Evaluation (~25 min, ~$0.30) 🚀
+
+**Status:** [ ] Not started
+
+```bash
+# Re-evaluate all checkpoints on 21-class overlapping + per-class on best model
+python src/eval_all_overlapping.py
+```
+
+Expected output: filled 21-cls column for all 11 checkpoints + per-class breakdown for best model.
+
+| Task | Status | Result |
+|------|--------|--------|
+| Batch 21-cls eval (all checkpoints) | [ ] | — |
+| Per-class analysis (best model) | [ ] | — |
+
+---
+
+### Phase 1: LMMD Experiment (~90-120 min, ~$1.00-1.35) 🚀
+
+**Status:** [ ] Not started
+
+**What:** Train ShuffleNetV2 + SimAM with LMMD (class-conditional MMD) instead of global MMD.
+Same inductive protocol — PD train split for alignment, test split held out.
+
+**Hypothesis:** At 22% PD accuracy, soft pseudo-labels are noisy → LMMD may match or slightly beat global MMD. Either result is useful.
+
+```bash
+python src/train.py --experiment shufflenetv2_simam_lmmd
+
+# Evaluate immediately after
+python src/evaluate.py \
+  --checkpoint checkpoints/shufflenetv2_simam_lmmd_best.pth \
+  --dataset plantdoc --pd_split test --overlapping_only --per_class
+```
+
+| Experiment | Status | PV Val Acc | PD 27-cls | PD 21-cls | Notes |
+|------------|--------|------------|-----------|-----------|-------|
+| ShuffleNetV2 + SimAM + LMMD (inductive) | [ ] | — | — | — | Compare to 27.97% / 28.42% |
+
+---
+
+### Phase 2: KD+DA Experiment (~5-6 hrs, ~$3.35-4.00) 🚀
+
+**Status:** [ ] Not started
+
+**What:** Two-step experiment. Teacher (ResNet-50, 25M params) trains with transductive LMMD.
+Student (ShuffleNetV2+SimAM, 1.8M) is distilled from teacher — no MMD on student.
+
+**Open question:** Can KD bypass the capacity bottleneck?
+
+#### Step 1: Train ResNet-50 Teacher (~4-5 hrs)
+
+```bash
+python src/train_kd.py --step teacher
+```
+
+| Task | Status | PV Val Acc | PD 21-cls | Notes |
+|------|--------|------------|-----------|-------|
+| ResNet-50 + transductive LMMD | [ ] | — | — | Expected 35-50% on 21-cls |
+
+#### Step 2: Distill to Student (~50-60 min)
+
+```bash
+python src/train_kd.py --step student \
+  --teacher_checkpoint checkpoints/resnet50_teacher_lmmd_best.pth
+```
+
+| Task | Status | PV Val Acc | PD 21-cls | vs best (28.42%) |
+|------|--------|------------|-----------|------------------|
+| ShuffleNetV2 + SimAM + KD | [ ] | — | — | — |
+
+#### Evaluate both after training
+
+```bash
+python src/evaluate.py \
+  --checkpoint checkpoints/resnet50_teacher_lmmd_best.pth \
+  --dataset plantdoc --pd_split test --overlapping_only --per_class
+
+python src/evaluate.py \
+  --checkpoint checkpoints/shufflenetv2_simam_kd_best.pth \
+  --dataset plantdoc --pd_split test --overlapping_only --per_class
+```
+
+#### Interpretation
+
+| Student result | Meaning |
+|----------------|---------|
+| Student > 28.42% | KD partially overcomes bottleneck |
+| Student ≈ 28.42% | KD no benefit beyond inductive MMD |
+| Student < 28.42% | Bottleneck is fundamental |
+
+---
+
+### Phase 3: Paper Updates (No GPU)
+
+**Status:** [ ] Not started
+
+- [ ] Fill 21-cls column for all Table I rows
+- [ ] Add LMMD row to Table I
+- [ ] Add KD teacher + KD student rows to Table I
+- [ ] Add per-class analysis figure
+- [ ] Update conclusion with actual LMMD/KD outcomes
+- [ ] Make 21-cls the primary metric column (swap with 27-cls)
+
+---
+
+### Extension Cost Tracker
+
+| Phase | Estimated | Actual |
+|-------|-----------|--------|
+| Phase 0: batch re-eval | ~$0.30 | — |
+| Phase 1: LMMD | ~$1.00-1.35 | — |
+| Phase 2: KD+DA (teacher + student) | ~$3.35-4.00 | — |
+| **Total extension** | **~$4.65-5.65** | — |
+| **Total project (all days)** | **~$14-16** | ~$10.00 so far |
+
+---
+
 ## Quick Reference Commands
 
 ### 🖥️ LOCAL: Push Changes

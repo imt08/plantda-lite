@@ -1,9 +1,16 @@
 # Implementation Plan: Lightweight Domain-Adaptive Plant Disease Detection
 
 **Target Conference:** ICETCI 2026
-**Submission Deadline:** March 20, 2026
-**Timeline:** March 17 (night) - March 20 (3 days)
+**Original Deadline:** March 20, 2026 → **Extended to ~April 24, 2026**
 **Budget:** ~$50 USD
+
+> ✅ **Status (April 2026):** Original 3-day experiments complete. Paper drafted.
+> Now in **extension phase** — adding LMMD + KD+DA experiments.
+> - New scripts: `src/eval_all_overlapping.py`, `src/train_kd.py`
+> - New losses: `LMMDLoss`, `KDLoss` in `src/losses.py`
+> - New model: `ResNet50Teacher` in `src/models.py`
+> - Primary metric switched to **21-class overlapping (n=183)**
+> - See [experiment_tracker.md](experiment_tracker.md) for GPU session plan and pending tasks.
 
 ---
 
@@ -258,6 +265,9 @@ Our protocol is **stricter** than standard UDA literature:
 **Additional experiments needed for fair comparison:**
 1. **20-class evaluation:** Re-run eval on overlapping classes only (no retraining)
 2. **Transductive MMD:** Retrain using all PD for MMD, eval on same (matches MSUN)
+
+> ✅ **Updated April 2026:** Both experiments complete. 21-class is now the **primary metric**.
+> New experiments (LMMD, KD+DA) are tracked in [experiment_tracker.md](experiment_tracker.md) Phase 0–2.
 
 See [evaluation_protocol_comparison.md](evaluation_protocol_comparison.md) for comprehensive analysis.
 

@@ -94,8 +94,8 @@ def train_one_epoch(
 
         # Apply CutMix with probability
         if use_cutmix and torch.rand(1).item() < cutmix_prob:
-            images, labels_a, labels_b, lam = cutmix_data(images, labels, cutmix_alpha)
-            outputs = model(images)
+            mixed_images, labels_a, labels_b, lam = cutmix_data(images, labels, cutmix_alpha)
+            outputs = model(mixed_images)
             loss = cutmix_criterion(criterion, outputs, labels_a, labels_b, lam)
             acc = lam * accuracy(outputs, labels_a)[0] + (1 - lam) * accuracy(outputs, labels_b)[0]
         else:
@@ -104,6 +104,8 @@ def train_one_epoch(
             acc = accuracy(outputs, labels)[0]
 
         # Domain adaptation loss (MMD or LMMD)
+        # Always uses original unmixed images/labels — CutMix should not
+        # corrupt DA feature alignment or LMMD class membership.
         if target_iter is not None:
             try:
                 target_images, _ = next(target_iter)
@@ -114,7 +116,7 @@ def train_one_epoch(
             source_feats = model.forward_features(images)
             target_feats = model.forward_features(target_images)
             if isinstance(mmd_loss_fn, LMMDLoss):
-                # LMMD needs source labels and target logits
+                # LMMD needs original source labels and target logits
                 target_logits = model.classifier(target_feats)
                 loss = loss + mmd_loss_fn(source_feats, target_feats, labels, target_logits)
             else:
