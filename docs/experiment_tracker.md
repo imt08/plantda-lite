@@ -496,6 +496,13 @@ See [evaluation_protocol_comparison.md](evaluation_protocol_comparison.md) for c
   3. Double forward pass per batch (source + target features) — inherent to MMD
 - New predefined experiments added: `shufflenetv2_simam_mmd`, `shufflenetv2_full`
 
+### April 18 (Extension Phase — GPU experiments)
+- **LMMD attempt 1:** Full collapse at epoch 12, val acc 3.07% — LMMD at full weight from epoch 1 with random pseudo-labels broke gradient flow
+- **LMMD attempt 2 (warm-up fix):** 5-epoch CE warm-up + linear ramp-up + single forward pass. Val acc recovered to 99.35% during warm-up, but dropped to 93-95% every time LMMD activated (epoch 6+). Early stopped at epoch 23. Best ckpt from epoch 3 (pre-LMMD) — not a valid LMMD result.
+- **Conclusion:** LMMD abandoned. 1.8M param model cannot generate pseudo-labels reliable enough for class-conditional alignment at ~22% PD accuracy. Global MMD remains best DA strategy at this scale.
+- Checkpoints: `shufflenetv2_simam_lmmd_best.pth` backed up locally (pre-LMMD, not useful for paper)
+- **Next:** Phase 2 KD+DA — train ResNet-50 teacher
+
 ### April 3 (Day 4 — GPU experiments)
 - Instance: A100-PCIE-40GB, 32 vCPUs, $0.74/hr
 - **21-class overlapping eval:** All 5 checkpoints re-evaluated, 183 samples, 53 skipped
@@ -581,7 +588,7 @@ Expected output: filled 21-cls column for all 11 checkpoints + per-class breakdo
 
 ### Phase 1: LMMD Experiment (~90-120 min, ~$1.00-1.35) 🚀
 
-**Status:** [🔄] Re-running with warm-up fix
+**Status:** [❌] Abandoned — both attempts failed
 
 **What:** Train ShuffleNetV2 + SimAM with LMMD (class-conditional MMD) instead of global MMD.
 Same inductive protocol — PD train split for alignment, test split held out.
@@ -599,21 +606,24 @@ forward pass broke gradient flow between CE and LMMD.
 
 Config also updated: `patience=20` to survive the warm-up plateau.
 
-```bash
-python src/train.py --experiment shufflenetv2_simam_lmmd --patience 20
+**Second attempt (April 18):** ❌ Failed — LMMD degraded PV val acc every time it activated.
+Val acc rose cleanly to 99.35% during warm-up (epochs 1-5), then dropped to 93-95% range
+from epoch 6 onward as LMMD ramped up. Early stopped at epoch 23. Best checkpoint is from
+epoch 3 (pre-LMMD) — essentially equivalent to ShuffleNetV2 + SimAM baseline.
 
-# Evaluate immediately after
-python src/evaluate.py \
-  --checkpoint checkpoints/shufflenetv2_simam_lmmd_best.pth \
-  --dataset plantdoc --pd_split test --overlapping_only --per_class
-```
+**Root cause:** 1.8M param model lacks capacity to handle noisy pseudo-labels from class-conditional
+alignment. Global MMD (label-free) is more robust at this scale. LMMD requires higher-quality
+pseudo-labels than a 22% PD accuracy model can provide.
+
+**Finding for paper:** LMMD is unsuitable for lightweight models in low-accuracy cross-domain settings.
+Global MMD remains the best DA strategy at this parameter budget.
 
 | Experiment | Status | PV Val Acc | PD 27-cls | PD 21-cls | Notes |
 |------------|--------|------------|-----------|-----------|-------|
-| ShuffleNetV2 + SimAM + LMMD (attempt 1) | [❌] | 3.07% | — | — | Training collapse, early stopped at epoch 12 |
-| ShuffleNetV2 + SimAM + LMMD (attempt 2, warm-up fix) | [ ] | — | — | — | Pending |
+| ShuffleNetV2 + SimAM + LMMD (attempt 1) | [❌] | 3.07% | — | — | Full collapse, early stopped at epoch 12 |
+| ShuffleNetV2 + SimAM + LMMD (attempt 2, warm-up fix) | [❌] | 99.35% | — | — | Best ckpt from epoch 3 (pre-LMMD); skipped eval |
 
-**Logs saved (attempt 1):**
+**Logs saved:**
 - `results/baselines/shufflenetv2_simam_lmmd.json`
 - `results/training_logs/shufflenetv2_simam_lmmd_train.csv`
 
@@ -621,7 +631,7 @@ python src/evaluate.py \
 
 ### Phase 2: KD+DA Experiment (~5-6 hrs, ~$3.35-4.00) 🚀
 
-**Status:** [ ] Not started
+**Status:** [ ] Not started — next up
 
 **What:** Two-step experiment. Teacher (ResNet-50, 25M params) trains with transductive LMMD.
 Student (ShuffleNetV2+SimAM, 1.8M) is distilled from teacher — no MMD on student.
@@ -689,10 +699,10 @@ python src/evaluate.py \
 | Phase | Estimated | Actual |
 |-------|-----------|--------|
 | Phase 0: batch re-eval | ~$0.30 | — |
-| Phase 1: LMMD | ~$1.00-1.35 | — |
+| Phase 1: LMMD | ~$1.00-1.35 | ~$1.00 (2 failed attempts, ~45 min each) |
 | Phase 2: KD+DA (teacher + student) | ~$3.35-4.00 | — |
-| **Total extension** | **~$4.65-5.65** | — |
-| **Total project (all days)** | **~$14-16** | ~$10.00 so far |
+| **Total extension** | **~$4.65-5.65** | ~$1.00 so far |
+| **Total project (all days)** | **~$14-16** | ~$11.00 so far |
 
 ---
 

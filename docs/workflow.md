@@ -244,7 +244,8 @@ Keep a simple log to track GPU spending:
 | Mar 19 | ~3 hrs | Augmentation experiments | ~$2.00 |
 | Mar 31 | ~3.5 hrs | MMD experiments + TTA + Grad-CAM | ~$2.50 |
 | Apr 3 | ~2.5 hrs | Overlapping-class eval + transductive MMD | ~$2.50 |
-| **Total** | **~13.5 hrs** | | **~$10.00** |
+| Apr 18 | ~1.5 hrs | LMMD attempts 1 & 2 (both failed) | ~$1.00 |
+| **Total** | **~15 hrs** | | **~$11.00** |
 
 ---
 
