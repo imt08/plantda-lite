@@ -248,6 +248,9 @@ def get_experiment_config(experiment_name: str) -> dict:
             "use_cutmix": False,
             "use_lmmd": True,
             "mmd_weight": MMD_WEIGHT,
+            "lmmd_warmup_epochs": 5,
+            "lmmd_rampup_epochs": 10,
+            "early_stopping_patience": 20,
         },
         "shufflenetv2_simam_lmmd_transductive": {
             **base_config,
@@ -259,6 +262,9 @@ def get_experiment_config(experiment_name: str) -> dict:
             "use_lmmd": True,
             "mmd_weight": MMD_WEIGHT,
             "mmd_transductive": True,
+            "lmmd_warmup_epochs": 5,
+            "lmmd_rampup_epochs": 10,
+            "early_stopping_patience": 20,
         },
     }
 

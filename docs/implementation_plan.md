@@ -268,6 +268,11 @@ Our protocol is **stricter** than standard UDA literature:
 
 > ✅ **Updated April 2026:** Both experiments complete. 21-class is now the **primary metric**.
 > New experiments (LMMD, KD+DA) are tracked in [experiment_tracker.md](experiment_tracker.md) Phase 0–2.
+>
+> ⚠️ **LMMD fix (April 19):** First LMMD run collapsed (3% val acc — pseudo-label collapse).
+> Fixed with: (1) warm-up: 5 epochs CE-only before LMMD activates, (2) ramp-up: linear
+> weight increase over next 10 epochs, (3) single forward pass to unify CE/LMMD gradient graphs.
+> Patience bumped to 20 for LMMD experiments to survive the warm-up plateau.
 
 See [evaluation_protocol_comparison.md](evaluation_protocol_comparison.md) for comprehensive analysis.
 

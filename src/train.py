@@ -73,9 +73,15 @@ def train_one_epoch(
     cutmix_prob: float = 0.5,
     mmd_loss_fn=None,
     target_loader=None,
+    da_weight: float = 1.0,
 ) -> tuple:
     """
     Train for one epoch.
+
+    Args:
+        da_weight: Multiplier for domain adaptation loss (0.0 during warm-up,
+                   ramps to 1.0 during ramp-up, 1.0 after). The loss function's
+                   own weight is applied on top of this.
 
     Returns:
         Tuple of (average loss, average accuracy)
@@ -84,8 +90,9 @@ def train_one_epoch(
     losses = AverageMeter()
     accs = AverageMeter()
 
-    # Infinite iterator over target domain if using MMD
-    target_iter = iter(target_loader) if (mmd_loss_fn is not None and target_loader is not None) else None
+    # Infinite iterator over target domain if using MMD/LMMD
+    use_da = mmd_loss_fn is not None and target_loader is not None and da_weight > 0
+    target_iter = iter(target_loader) if use_da else None
 
     pbar = tqdm(train_loader, desc="  Training", leave=False, dynamic_ncols=True)
     for images, labels in pbar:
@@ -95,17 +102,22 @@ def train_one_epoch(
         # Apply CutMix with probability
         if use_cutmix and torch.rand(1).item() < cutmix_prob:
             mixed_images, labels_a, labels_b, lam = cutmix_data(images, labels, cutmix_alpha)
-            outputs = model(mixed_images)
+            # Single forward pass: features → classifier
+            mixed_feats = model.forward_features(mixed_images)
+            outputs = model.classifier(mixed_feats)
             loss = cutmix_criterion(criterion, outputs, labels_a, labels_b, lam)
             acc = lam * accuracy(outputs, labels_a)[0] + (1 - lam) * accuracy(outputs, labels_b)[0]
+            # For DA: use original (unmixed) images to get clean features
+            if target_iter is not None:
+                source_feats = model.forward_features(images)
         else:
-            outputs = model(images)
+            # Single forward pass: features → classifier (reuse features for DA)
+            source_feats = model.forward_features(images)
+            outputs = model.classifier(source_feats)
             loss = criterion(outputs, labels)
             acc = accuracy(outputs, labels)[0]
 
         # Domain adaptation loss (MMD or LMMD)
-        # Always uses original unmixed images/labels — CutMix should not
-        # corrupt DA feature alignment or LMMD class membership.
         if target_iter is not None:
             try:
                 target_images, _ = next(target_iter)
@@ -113,14 +125,13 @@ def train_one_epoch(
                 target_iter = iter(target_loader)
                 target_images, _ = next(target_iter)
             target_images = target_images.to(device)
-            source_feats = model.forward_features(images)
             target_feats = model.forward_features(target_images)
             if isinstance(mmd_loss_fn, LMMDLoss):
-                # LMMD needs original source labels and target logits
                 target_logits = model.classifier(target_feats)
-                loss = loss + mmd_loss_fn(source_feats, target_feats, labels, target_logits)
+                da_loss = mmd_loss_fn(source_feats, target_feats, labels, target_logits)
             else:
-                loss = loss + mmd_loss_fn(source_feats, target_feats)
+                da_loss = mmd_loss_fn(source_feats, target_feats)
+            loss = loss + da_weight * da_loss
 
         # Backward pass
         optimizer.zero_grad()
@@ -176,6 +187,8 @@ def train(
     use_bgswap: bool = False,
     mmd_weight: float = 0.1,
     mmd_transductive: bool = False,
+    lmmd_warmup_epochs: int = 5,
+    lmmd_rampup_epochs: int = 10,
     epochs: int = EPOCHS,
     batch_size: int = BATCH_SIZE,
     lr: float = LEARNING_RATE,
@@ -197,6 +210,8 @@ def train(
         mmd_weight: Weight for MMD loss
         mmd_transductive: If True, use ALL PlantDoc images for MMD (transductive/MSUN-style).
                           If False, use only train split (inductive protocol).
+        lmmd_warmup_epochs: Epochs of CE-only training before LMMD kicks in
+        lmmd_rampup_epochs: Epochs over which LMMD weight ramps from 0 to full
         epochs: Number of training epochs
         batch_size: Batch size
         lr: Learning rate
@@ -261,6 +276,7 @@ def train(
         if use_lmmd:
             mmd_loss_fn = LMMDLoss(weight=mmd_weight, num_classes=NUM_CLASSES)
             print(f"LMMD enabled (weight={mmd_weight}, mode={mode}), target batches: {len(target_loader)}")
+            print(f"  Warm-up: {lmmd_warmup_epochs} epochs CE-only, then ramp over {lmmd_rampup_epochs} epochs")
         else:
             mmd_loss_fn = MMDLoss(weight=mmd_weight)
             print(f"MMD enabled (weight={mmd_weight}, mode={mode}), target batches: {len(target_loader)}")
@@ -300,12 +316,24 @@ def train(
         epoch_timer = Timer()
         epoch_timer.start()
 
+        # Compute DA weight schedule (warm-up + ramp-up for LMMD)
+        if use_lmmd and mmd_loss_fn is not None:
+            if epoch <= lmmd_warmup_epochs:
+                da_weight = 0.0
+            elif epoch <= lmmd_warmup_epochs + lmmd_rampup_epochs:
+                da_weight = (epoch - lmmd_warmup_epochs) / lmmd_rampup_epochs
+            else:
+                da_weight = 1.0
+        else:
+            da_weight = 1.0
+
         # Train
         train_loss, train_acc = train_one_epoch(
             model, train_loader, criterion, optimizer, device,
             use_cutmix=use_cutmix,
             mmd_loss_fn=mmd_loss_fn,
             target_loader=target_loader,
+            da_weight=da_weight,
         )
 
         # Validate
@@ -325,6 +353,8 @@ def train(
         # Log
         logger.log_epoch(epoch, train_loss, train_acc, val_loss, val_acc, current_lr, epoch_time)
         print_epoch_summary(epoch, epochs, train_loss, train_acc, val_loss, val_acc, current_lr, epoch_time, is_best)
+        if use_lmmd and da_weight < 1.0:
+            print(f"  [LMMD da_weight={da_weight:.2f}]")
 
         # Save checkpoint
         if is_best or epoch % 10 == 0:
@@ -366,6 +396,8 @@ def train(
         'use_lmmd': use_lmmd,
         'use_bgswap': use_bgswap,
         'mmd_transductive': mmd_transductive,
+        'lmmd_warmup_epochs': lmmd_warmup_epochs if use_lmmd else None,
+        'lmmd_rampup_epochs': lmmd_rampup_epochs if use_lmmd else None,
         'parameters': num_params,
         'best_val_acc': best_val_acc,
         'final_train_acc': train_acc,
@@ -407,6 +439,10 @@ def main():
     parser.add_argument('--mmd_transductive', action='store_true',
                         help='Use ALL PlantDoc images for MMD (transductive/MSUN-style). '
                              'Default uses only train split (inductive protocol).')
+    parser.add_argument('--lmmd_warmup_epochs', type=int, default=5,
+                        help='Epochs of CE-only training before LMMD activates (default: 5)')
+    parser.add_argument('--lmmd_rampup_epochs', type=int, default=10,
+                        help='Epochs to linearly ramp LMMD weight from 0 to full (default: 10)')
 
     # Training arguments
     parser.add_argument('--epochs', type=int, default=EPOCHS,
@@ -447,6 +483,8 @@ def main():
             use_lmmd=config.get('use_lmmd', False),
             mmd_weight=config.get('mmd_weight', 0.1),
             mmd_transductive=config.get('mmd_transductive', False),
+            lmmd_warmup_epochs=config.get('lmmd_warmup_epochs', 5),
+            lmmd_rampup_epochs=config.get('lmmd_rampup_epochs', 10),
             epochs=config.get('epochs', EPOCHS),
             batch_size=config.get('batch_size', BATCH_SIZE),
             lr=config.get('lr', LEARNING_RATE),
@@ -466,6 +504,8 @@ def main():
             use_lmmd=args.use_lmmd,
             mmd_weight=args.mmd_weight,
             mmd_transductive=args.mmd_transductive,
+            lmmd_warmup_epochs=args.lmmd_warmup_epochs,
+            lmmd_rampup_epochs=args.lmmd_rampup_epochs,
             epochs=args.epochs,
             batch_size=args.batch_size,
             lr=args.lr,

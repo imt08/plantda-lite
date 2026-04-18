@@ -581,15 +581,26 @@ Expected output: filled 21-cls column for all 11 checkpoints + per-class breakdo
 
 ### Phase 1: LMMD Experiment (~90-120 min, ~$1.00-1.35) 🚀
 
-**Status:** [❌] Failed — training collapse
+**Status:** [🔄] Re-running with warm-up fix
 
 **What:** Train ShuffleNetV2 + SimAM with LMMD (class-conditional MMD) instead of global MMD.
 Same inductive protocol — PD train split for alignment, test split held out.
 
 **Hypothesis:** At 22% PD accuracy, soft pseudo-labels are noisy → LMMD may match or slightly beat global MMD. Either result is useful.
 
+**First attempt (April 18):** ❌ Failed — pseudo-label collapse (3.07% val acc).
+Root cause: LMMD applied at full weight from epoch 1 with random pseudo-labels + double
+forward pass broke gradient flow between CE and LMMD.
+
+**Fix applied (April 19):** Three changes to `train.py`:
+1. **Warm-up:** 5 epochs CE-only (no LMMD) — lets model learn reasonable pseudo-labels first
+2. **Ramp-up:** LMMD weight linearly increases from 0→1 over epochs 6-15
+3. **Single forward pass:** Reuse features for both CE loss and LMMD — unified gradient graph
+
+Config also updated: `patience=20` to survive the warm-up plateau.
+
 ```bash
-python src/train.py --experiment shufflenetv2_simam_lmmd
+python src/train.py --experiment shufflenetv2_simam_lmmd --patience 20
 
 # Evaluate immediately after
 python src/evaluate.py \
@@ -599,13 +610,10 @@ python src/evaluate.py \
 
 | Experiment | Status | PV Val Acc | PD 27-cls | PD 21-cls | Notes |
 |------------|--------|------------|-----------|-----------|-------|
-| ShuffleNetV2 + SimAM + LMMD (inductive) | [❌] | 3.07% | — | — | Training collapse, early stopped at epoch 12 |
+| ShuffleNetV2 + SimAM + LMMD (attempt 1) | [❌] | 3.07% | — | — | Training collapse, early stopped at epoch 12 |
+| ShuffleNetV2 + SimAM + LMMD (attempt 2, warm-up fix) | [ ] | — | — | — | Pending |
 
-**Finding:** LMMD failed completely due to the pseudo-label chicken-and-egg problem. At training start, the model outputs near-random logits on PlantDoc → pseudo-labels are garbage → LMMD loss is computed on meaningless class assignments → combined loss corrupted from epoch 1. Loss stuck at 3.636 ≈ ln(38) (uniform random entropy for 38 classes) throughout. Model never learned anything meaningful.
-
-**Root cause:** LMMD requires a reasonably trained model to generate reliable pseudo-labels, but the corrupted loss prevents the model from ever reaching that point. Fix would require warmup epochs, lower LMMD weight, or confidence-thresholded pseudo-labels — not pursued due to time constraints.
-
-**Logs saved:**
+**Logs saved (attempt 1):**
 - `results/baselines/shufflenetv2_simam_lmmd.json`
 - `results/training_logs/shufflenetv2_simam_lmmd_train.csv`
 
