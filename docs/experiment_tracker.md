@@ -413,6 +413,7 @@ python src/evaluate.py --checkpoint checkpoints/shufflenetv2_simam_mmd_transduct
 | ShuffleNetV2 + SimAM + RA + CM + MMD (full) | 1.80M | 98.83% | 27.12% | - |
 | ShuffleNetV2 + SimAM + MMD (transductive) | 1.80M | 99.52% | 20.40% | 22.56% |
 | ResNet-50 + transductive LMMD (teacher) | 25.6M | 89.07% | — | 25.68% |
+| ResNet-50 + global inductive MMD | 24.6M | 97.68% | 25.00% | 28.42% |
 
 > PD Acc uses `--pd_split test` (n=236) for inductive models; `--pd_split all` (n=2578) for transductive model.
 
@@ -503,6 +504,14 @@ See [evaluation_protocol_comparison.md](evaluation_protocol_comparison.md) for c
 - **Conclusion:** LMMD abandoned. 1.8M param model cannot generate pseudo-labels reliable enough for class-conditional alignment at ~22% PD accuracy. Global MMD remains best DA strategy at this scale.
 - Checkpoints: `shufflenetv2_simam_lmmd_best.pth` backed up locally (pre-LMMD, not useful for paper)
 - **Next:** Phase 2 KD+DA — train ResNet-50 teacher
+
+### April 19 (Extension Phase — Phase 2b)
+- **ResNet-50 + global inductive MMD:** 97.68% PV val acc, **25.00% PD 27-cls**, **28.42% PD 21-cls**, 27 epochs, 91.8 min
+  - 21-cls ties ShuffleNetV2+SimAM+MMD (28.42%) exactly — same 52/183 correct samples
+  - 27-cls worse: 59/236 vs 66/236 — ResNet-50 performs worse on non-overlapping classes
+  - KD distillation skipped: teacher offers no advantage over existing best student
+- **Key finding:** Global inductive MMD saturates at ~28% 21-cls regardless of model size (1.8M vs 24.6M). Dataset size/diversity is the bottleneck, not model capacity.
+- **All GPU experiments complete.** Moving to Phase 3: paper writing.
 
 ### April 19 (Extension Phase — KD+DA)
 - **ResNet-50 teacher + transductive LMMD:** 89.07% PV val acc, **25.68% PD 21-cls**, 122.7 min, early stopped epoch 38
@@ -683,7 +692,7 @@ Student (ShuffleNetV2+SimAM, 1.8M) is distilled from teacher — no MMD on stude
 
 ### Phase 2b: ResNet-50 + Global Inductive MMD (~1.5-2 hrs, ~$1.00-1.30) 🚀
 
-**Status:** [ ] Not started — next up
+**Status:** [✅] Complete
 
 **What:** Train ResNet-50 with the same global inductive MMD that produced our best result (28.42%)
 on ShuffleNetV2. This fills the missing cell in the comparison matrix:
@@ -711,7 +720,7 @@ python src/train_kd.py --step teacher_mmd
 
 | Task | Status | PV Val Acc | PD 27-cls | PD 21-cls | Notes |
 |------|--------|------------|-----------|-----------|-------|
-| ResNet-50 + global inductive MMD | [ ] | — | — | — | Expected ~1.5-2 hrs |
+| ResNet-50 + global inductive MMD | [✅] | 97.68% | 25.00% | 28.42% | 27 epochs, 91.8 min, early stopped |
 
 #### Evaluate after training
 
@@ -720,7 +729,7 @@ python src/evaluate.py --checkpoint checkpoints/resnet50_teacher_mmd_best.pth --
 python src/evaluate.py --checkpoint checkpoints/resnet50_teacher_mmd_best.pth --dataset plantdoc --pd_split test --overlapping_only --per_class
 ```
 
-#### If ResNet-50+MMD > 35%: Proceed to KD distillation
+#### KD distillation: Skipped — ResNet-50+MMD (28.42% 21-cls) ties ShuffleNetV2+MMD (28.42%); no teacher advantage to distill
 
 ```bash
 python src/train_kd.py --step student --teacher_checkpoint checkpoints/resnet50_teacher_mmd_best.pth
@@ -751,7 +760,7 @@ python src/train_kd.py --step student --teacher_checkpoint checkpoints/resnet50_
 | Phase 0: batch re-eval | ~$0.30 | — |
 | Phase 1: LMMD | ~$1.00-1.35 | ~$1.00 (2 failed attempts, ~45 min each) |
 | Phase 2: KD+DA teacher LMMD (student skipped) | ~$3.35-4.00 | ~$1.50 (teacher 2 hrs × $0.74/hr) |
-| Phase 2b: ResNet-50 + global MMD | ~$1.00-1.30 | — |
+| Phase 2b: ResNet-50 + global MMD | ~$1.00-1.30 | ~$1.10 (27 epochs, 91.8 min) |
 | **Total extension** | **~$5.65-6.95** | ~$3.50 so far |
 | **Total project (all days)** | **~$15-17** | ~$14.50 so far |
 
