@@ -681,15 +681,65 @@ Student (ShuffleNetV2+SimAM, 1.8M) is distilled from teacher — no MMD on stude
 
 ---
 
-### Phase 3: Paper Updates (No GPU) 🖥️
+### Phase 2b: ResNet-50 + Global Inductive MMD (~1.5-2 hrs, ~$1.00-1.30) 🚀
 
 **Status:** [ ] Not started — next up
 
+**What:** Train ResNet-50 with the same global inductive MMD that produced our best result (28.42%)
+on ShuffleNetV2. This fills the missing cell in the comparison matrix:
+
+| | Global MMD | LMMD |
+|---|---|---|
+| 1.8M (ShuffleNetV2) | **28.42%** ✅ | Failed ✅ |
+| 25M (ResNet-50) | **??? This experiment** | 25.68% ✅ |
+
+**Why:** Without this, a reviewer can ask "why didn't you try the obvious thing?" and we have no answer.
+Both outcomes are useful for the paper:
+- If ResNet-50+MMD >> 28.42% → capacity matters, KD becomes viable, stronger paper
+- If ResNet-50+MMD ≈ 28.42% → problem is the dataset, not capacity — equally strong finding
+
+**Setup:** Identical to ShuffleNetV2+SimAM+MMD (inductive):
+- Global MMD, weight=0.1, inductive (PD train split only)
+- Batch size 128, AdamW, CosineAnnealing, patience=10
+- No warm-up/ramp-up needed
+
+```bash
+python src/train_kd.py --step teacher_mmd
+```
+
+#### Results
+
+| Task | Status | PV Val Acc | PD 27-cls | PD 21-cls | Notes |
+|------|--------|------------|-----------|-----------|-------|
+| ResNet-50 + global inductive MMD | [ ] | — | — | — | Expected ~1.5-2 hrs |
+
+#### Evaluate after training
+
+```bash
+python src/evaluate.py --checkpoint checkpoints/resnet50_teacher_mmd_best.pth --dataset plantdoc --pd_split test --per_class
+python src/evaluate.py --checkpoint checkpoints/resnet50_teacher_mmd_best.pth --dataset plantdoc --pd_split test --overlapping_only --per_class
+```
+
+#### If ResNet-50+MMD > 35%: Proceed to KD distillation
+
+```bash
+python src/train_kd.py --step student --teacher_checkpoint checkpoints/resnet50_teacher_mmd_best.pth
+```
+
+---
+
+### Phase 3: Paper Updates (No GPU) 🖥️
+
+**Status:** [ ] Not started
+
 - [ ] Fill 21-cls column for all Table I rows (augmentation variants still missing)
 - [ ] Add LMMD row to Table I (failed — note as ablation finding)
-- [ ] Add KD teacher row to Table I (25.68% 21-cls)
+- [ ] Add ResNet-50 + LMMD row (25.68% 21-cls)
+- [ ] Add ResNet-50 + global MMD row (from Phase 2b)
+- [ ] Add KD student row if Phase 2b → KD is run
 - [ ] Add per-class analysis figure for best model
-- [ ] Update conclusion: global inductive MMD > LMMD > transductive LMMD; param count < protocol choice
+- [ ] Reframe paper: diagnostic/benchmarking study, negative results are the contribution
+- [ ] Update conclusion: global inductive MMD > LMMD regardless of model size
 - [ ] Make 21-cls the primary metric column (swap with 27-cls)
 
 ---
@@ -700,9 +750,10 @@ Student (ShuffleNetV2+SimAM, 1.8M) is distilled from teacher — no MMD on stude
 |-------|-----------|--------|
 | Phase 0: batch re-eval | ~$0.30 | — |
 | Phase 1: LMMD | ~$1.00-1.35 | ~$1.00 (2 failed attempts, ~45 min each) |
-| Phase 2: KD+DA (teacher only, student skipped) | ~$3.35-4.00 | ~$1.50 (teacher 2 hrs × $0.74/hr) |
-| **Total extension** | **~$4.65-5.65** | ~$3.50 |
-| **Total project (all days)** | **~$14-16** | ~$14.50 |
+| Phase 2: KD+DA teacher LMMD (student skipped) | ~$3.35-4.00 | ~$1.50 (teacher 2 hrs × $0.74/hr) |
+| Phase 2b: ResNet-50 + global MMD | ~$1.00-1.30 | — |
+| **Total extension** | **~$5.65-6.95** | ~$3.50 so far |
+| **Total project (all days)** | **~$15-17** | ~$14.50 so far |
 
 ---
 

@@ -38,7 +38,7 @@ from config import (
 )
 from dataset import get_plantvillage_loaders, get_unlabeled_plantdoc_loader
 from models import get_model, count_parameters
-from losses import LMMDLoss, KDLoss
+from losses import MMDLoss, LMMDLoss, KDLoss
 from utils import (
     AverageMeter, accuracy, EarlyStopping, TrainingLogger, Timer,
     save_checkpoint, save_results, print_epoch_summary, get_device,
@@ -240,6 +240,179 @@ def train_teacher(
 
 
 # =========================================================================
+# Step 1b: Train ResNet-50 teacher with global inductive MMD
+# =========================================================================
+
+def train_teacher_mmd(
+    epochs: int = EPOCHS,
+    batch_size: int = MMD_BATCH_SIZE,
+    lr: float = LEARNING_RATE,
+    weight_decay: float = WEIGHT_DECAY,
+    patience: int = EARLY_STOPPING_PATIENCE,
+    mmd_weight: float = MMD_WEIGHT,
+    debug: bool = False,
+) -> str:
+    """
+    Train ResNet-50 teacher with global inductive MMD.
+
+    Uses only PD train split for alignment (inductive protocol) —
+    same setup that produced our best result (28.42%) on ShuffleNetV2.
+    No warm-up needed: global MMD works from epoch 1.
+
+    Returns:
+        Path to best teacher checkpoint.
+    """
+    seed_everything(42)
+    device = get_device()
+    experiment_name = "resnet50_teacher_mmd"
+
+    print(f"\n{'='*60}")
+    print(f"Step 1b: Training ResNet-50 Teacher with Global Inductive MMD")
+    print(f"{'='*60}")
+
+    # Data
+    train_loader, val_loader = get_plantvillage_loaders(
+        batch_size=batch_size, debug=debug,
+    )
+
+    # Inductive: PD train split only (same as our best ShuffleNetV2 experiment)
+    target_loader = get_unlabeled_plantdoc_loader(
+        batch_size=batch_size, debug=debug, transductive=False,
+    )
+
+    # Model
+    model = get_model("resnet50", num_classes=NUM_CLASSES, pretrained=True)
+    model = model.to(device)
+    num_params = count_parameters(model)
+    print(f"ResNet-50 Parameters: {num_params:,} ({num_params/1e6:.2f}M)")
+
+    # Loss
+    criterion = nn.CrossEntropyLoss()
+    mmd_loss_fn = MMDLoss(weight=mmd_weight)
+    print(f"Global MMD enabled (weight={mmd_weight}, mode=inductive)")
+
+    # Optimizer
+    optimizer = optim.AdamW(model.parameters(), lr=lr, weight_decay=weight_decay)
+    scheduler = CosineAnnealingLR(optimizer, T_max=epochs, eta_min=1e-6)
+
+    # Training — no warm-up needed for global MMD
+    early_stopping = EarlyStopping(patience=patience, mode='max')
+    logger = TrainingLogger(experiment_name)
+    best_val_acc = 0.0
+    total_timer = Timer()
+    total_timer.start()
+
+    print(f"\nStarting teacher training for {epochs} epochs...")
+    print("-" * 80)
+
+    for epoch in range(1, epochs + 1):
+        epoch_timer = Timer()
+        epoch_timer.start()
+
+        # Train one epoch
+        model.train()
+        losses = AverageMeter()
+        accs = AverageMeter()
+        target_iter = iter(target_loader)
+
+        pbar = tqdm(train_loader, desc=f"  Teacher Ep {epoch}", leave=False, dynamic_ncols=True)
+        for images, labels in pbar:
+            images = images.to(device)
+            labels = labels.to(device)
+
+            # Single forward pass: features → classifier (reuse for MMD)
+            source_feats = model.forward_features(images)
+            outputs = model.classifier(source_feats)
+            loss = criterion(outputs, labels)
+            acc = accuracy(outputs, labels)[0]
+
+            # Global MMD alignment
+            try:
+                target_images, _ = next(target_iter)
+            except StopIteration:
+                target_iter = iter(target_loader)
+                target_images, _ = next(target_iter)
+            target_images = target_images.to(device)
+            target_feats = model.forward_features(target_images)
+            loss = loss + mmd_loss_fn(source_feats, target_feats)
+
+            optimizer.zero_grad()
+            loss.backward()
+            optimizer.step()
+
+            losses.update(loss.item(), images.size(0))
+            accs.update(acc, images.size(0))
+            pbar.set_postfix(loss=f"{losses.avg:.4f}", acc=f"{accs.avg:.2f}%")
+
+        train_loss, train_acc = losses.avg, accs.avg
+
+        # Validate
+        model.eval()
+        val_losses = AverageMeter()
+        val_accs = AverageMeter()
+        with torch.no_grad():
+            for images, labels in val_loader:
+                images = images.to(device)
+                labels = labels.to(device)
+                outputs = model(images)
+                loss = criterion(outputs, labels)
+                acc = accuracy(outputs, labels)[0]
+                val_losses.update(loss.item(), images.size(0))
+                val_accs.update(acc, images.size(0))
+
+        val_loss, val_acc = val_losses.avg, val_accs.avg
+        scheduler.step()
+        current_lr = scheduler.get_last_lr()[0]
+        epoch_time = epoch_timer.stop()
+
+        is_best = val_acc > best_val_acc
+        if is_best:
+            best_val_acc = val_acc
+
+        logger.log_epoch(epoch, train_loss, train_acc, val_loss, val_acc, current_lr, epoch_time)
+        print_epoch_summary(epoch, epochs, train_loss, train_acc, val_loss, val_acc, current_lr, epoch_time, is_best)
+
+        if is_best or epoch % 10 == 0:
+            save_checkpoint(
+                model, optimizer, epoch, val_acc,
+                config={
+                    'model_name': 'resnet50',
+                    'use_simam': False,
+                    'use_mmd': True,
+                    'use_lmmd': False,
+                    'mmd_transductive': False,
+                    'mmd_weight': mmd_weight,
+                    'lr': lr,
+                    'batch_size': batch_size,
+                },
+                filename=experiment_name,
+                is_best=is_best,
+            )
+
+        if early_stopping(val_acc):
+            print(f"\nEarly stopping triggered at epoch {epoch}")
+            break
+
+    total_time = total_timer.stop()
+    print("-" * 80)
+    print(f"Teacher training completed in {total_time/60:.1f} minutes")
+    print(f"Best validation accuracy: {best_val_acc:.2f}%")
+
+    save_results({
+        'model_name': 'resnet50',
+        'use_mmd': True,
+        'use_lmmd': False,
+        'mmd_transductive': False,
+        'parameters': num_params,
+        'best_val_acc': best_val_acc,
+        'total_epochs': epoch,
+        'training_time_minutes': total_time / 60,
+    }, experiment_name, subdir="baselines")
+
+    return str(CHECKPOINT_DIR / f"{experiment_name}_best.pth")
+
+
+# =========================================================================
 # Step 2: Distill teacher → ShuffleNetV2 student
 # =========================================================================
 
@@ -423,8 +596,12 @@ def train_student(
 def main():
     parser = argparse.ArgumentParser(description="KD+DA Training for PlantDA-Lite")
     parser.add_argument('--step', type=str, required=True,
-                        choices=['teacher', 'student', 'both'],
-                        help='Which step to run')
+                        choices=['teacher', 'teacher_mmd', 'student', 'both'],
+                        help='Which step to run: '
+                             'teacher = ResNet-50 + LMMD (transductive), '
+                             'teacher_mmd = ResNet-50 + global MMD (inductive), '
+                             'student = distill from teacher, '
+                             'both = teacher + student sequentially')
     parser.add_argument('--teacher_checkpoint', type=str, default=None,
                         help='Path to teacher checkpoint (required for --step student)')
     parser.add_argument('--epochs', type=int, default=EPOCHS)
@@ -432,7 +609,7 @@ def main():
                         help='Batch size (default: 128 for MMD compatibility)')
     parser.add_argument('--lr', type=float, default=LEARNING_RATE)
     parser.add_argument('--lmmd_weight', type=float, default=MMD_WEIGHT,
-                        help='LMMD weight for teacher training')
+                        help='LMMD/MMD weight for teacher training')
     parser.add_argument('--temperature', type=float, default=4.0,
                         help='KD temperature')
     parser.add_argument('--alpha', type=float, default=0.7,
@@ -441,7 +618,9 @@ def main():
 
     args = parser.parse_args()
 
-    if args.step == 'teacher' or args.step == 'both':
+    teacher_path = args.teacher_checkpoint
+
+    if args.step == 'teacher':
         teacher_path = train_teacher(
             epochs=args.epochs,
             batch_size=args.batch_size,
@@ -449,9 +628,27 @@ def main():
             lmmd_weight=args.lmmd_weight,
             debug=args.debug,
         )
-        print(f"\nTeacher checkpoint saved to: {teacher_path}")
-    else:
-        teacher_path = args.teacher_checkpoint
+        print(f"\nTeacher (LMMD) checkpoint saved to: {teacher_path}")
+
+    elif args.step == 'teacher_mmd':
+        teacher_path = train_teacher_mmd(
+            epochs=args.epochs,
+            batch_size=args.batch_size,
+            lr=args.lr,
+            mmd_weight=args.lmmd_weight,
+            debug=args.debug,
+        )
+        print(f"\nTeacher (MMD) checkpoint saved to: {teacher_path}")
+
+    elif args.step == 'both':
+        teacher_path = train_teacher_mmd(
+            epochs=args.epochs,
+            batch_size=args.batch_size,
+            lr=args.lr,
+            mmd_weight=args.lmmd_weight,
+            debug=args.debug,
+        )
+        print(f"\nTeacher (MMD) checkpoint saved to: {teacher_path}")
 
     if args.step == 'student' or args.step == 'both':
         if teacher_path is None:
@@ -471,9 +668,8 @@ def main():
         print(f"  Best Val Acc: {results['best_val_acc']:.2f}%")
         print(f"  Parameters: {results['parameters']/1e6:.2f}M")
 
-    print("\nDone! Now evaluate both models on PlantDoc:")
-    print("  python src/evaluate.py --checkpoint checkpoints/resnet50_teacher_lmmd_best.pth --dataset plantdoc --pd_split test --overlapping_only --per_class")
-    print("  python src/evaluate.py --checkpoint checkpoints/shufflenetv2_simam_kd_best.pth --dataset plantdoc --pd_split test --overlapping_only --per_class")
+    print("\nDone! Evaluate with:")
+    print("  python src/evaluate.py --checkpoint checkpoints/<name>_best.pth --dataset plantdoc --pd_split test --overlapping_only --per_class")
 
 
 if __name__ == "__main__":
