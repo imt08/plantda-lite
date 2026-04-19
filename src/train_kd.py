@@ -101,20 +101,19 @@ def train_teacher(
     optimizer = optim.AdamW(model.parameters(), lr=lr, weight_decay=weight_decay)
     scheduler = CosineAnnealingLR(optimizer, T_max=epochs, eta_min=1e-6)
 
-    # Training
+    # Warm-up + ramp-up schedule (same as train.py LMMD fix)
+    lmmd_warmup_epochs = 5
+    lmmd_rampup_epochs = 10
+
+    # Must override patience BEFORE creating EarlyStopping object
+    patience = max(patience, 20)
+
+    # Training — early stopping only counts epochs after warm-up
     early_stopping = EarlyStopping(patience=patience, mode='max')
     logger = TrainingLogger(experiment_name)
     best_val_acc = 0.0
     total_timer = Timer()
     total_timer.start()
-
-    # Warm-up + ramp-up schedule (same as train.py LMMD fix)
-    lmmd_warmup_epochs = 5
-    lmmd_rampup_epochs = 10
-
-    # Override patience to survive warm-up + ramp-up dip
-    # (global EARLY_STOPPING_PATIENCE=10 is too short)
-    patience = max(patience, 20)
 
     print(f"\nStarting teacher training for {epochs} epochs...")
     print(f"LMMD warm-up: {lmmd_warmup_epochs} epochs CE-only, ramp over {lmmd_rampup_epochs} epochs")
@@ -190,8 +189,8 @@ def train_teacher(
         current_lr = scheduler.get_last_lr()[0]
         epoch_time = epoch_timer.stop()
 
-        # Only save best after warm-up (same logic as train.py fix)
-        checkpoint_eligible = da_weight > 0
+        # Only save best after full ramp-up — partial LMMD weights aren't meaningful
+        checkpoint_eligible = da_weight == 1.0
         is_best = checkpoint_eligible and (val_acc > best_val_acc)
         if is_best:
             best_val_acc = val_acc
@@ -217,7 +216,8 @@ def train_teacher(
                 is_best=is_best,
             )
 
-        if early_stopping(val_acc):
+        # Only run early stopping after warm-up — warm-up val acc is artificially high
+        if checkpoint_eligible and early_stopping(val_acc):
             print(f"\nEarly stopping triggered at epoch {epoch}")
             break
 

@@ -412,6 +412,7 @@ python src/evaluate.py --checkpoint checkpoints/shufflenetv2_simam_mmd_transduct
 | **ShuffleNetV2 + SimAM + MMD (inductive, best)** | **1.80M** | **99.49%** | **27.97%** | **28.42%** |
 | ShuffleNetV2 + SimAM + RA + CM + MMD (full) | 1.80M | 98.83% | 27.12% | - |
 | ShuffleNetV2 + SimAM + MMD (transductive) | 1.80M | 99.52% | 20.40% | 22.56% |
+| ResNet-50 + transductive LMMD (teacher) | 25.6M | 89.07% | — | 25.68% |
 
 > PD Acc uses `--pd_split test` (n=236) for inductive models; `--pd_split all` (n=2578) for transductive model.
 
@@ -502,6 +503,15 @@ See [evaluation_protocol_comparison.md](evaluation_protocol_comparison.md) for c
 - **Conclusion:** LMMD abandoned. 1.8M param model cannot generate pseudo-labels reliable enough for class-conditional alignment at ~22% PD accuracy. Global MMD remains best DA strategy at this scale.
 - Checkpoints: `shufflenetv2_simam_lmmd_best.pth` backed up locally (pre-LMMD, not useful for paper)
 - **Next:** Phase 2 KD+DA — train ResNet-50 teacher
+
+### April 19 (Extension Phase — KD+DA)
+- **ResNet-50 teacher + transductive LMMD:** 89.07% PV val acc, **25.68% PD 21-cls**, 122.7 min, early stopped epoch 38
+  - Val acc oscillated 74–89% under full LMMD — no stable convergence
+  - Two bugs fixed in `train_kd.py`: (1) patience override was after `EarlyStopping()` creation so patience=10 was used instead of 20; (2) early stopping and checkpoint gating on `da_weight > 0` — changed to `da_weight == 1.0` so first valid checkpoint is epoch 16, earliest stop epoch 36
+- **Student distillation skipped** — teacher (25.68%) is worse than existing best (28.42%); distilling a weaker teacher cannot improve the student
+- **Key finding:** Larger model (25M) + transductive LMMD does NOT outperform smaller model (1.8M) + inductive global MMD. Protocol and loss choice matter more than parameter count. LMMD pseudo-label noise degrades alignment regardless of model size.
+- Checkpoints: `resnet50_teacher_lmmd_best.pth` saved; `resnet50_teacher_lmmd.json` + per-class eval saved
+- **All GPU experiments complete.** Moving to paper writing.
 
 ### April 3 (Day 4 — GPU experiments)
 - Instance: A100-PCIE-40GB, 32 vCPUs, $0.74/hr
@@ -637,65 +647,49 @@ Global MMD remains the best DA strategy at this parameter budget.
 
 ### Phase 2: KD+DA Experiment (~5-6 hrs, ~$3.35-4.00) 🚀
 
-**Status:** [ ] Not started — next up
+**Status:** [❌] Abandoned — teacher underperformed, student distillation skipped
 
 **What:** Two-step experiment. Teacher (ResNet-50, 25M params) trains with transductive LMMD.
 Student (ShuffleNetV2+SimAM, 1.8M) is distilled from teacher — no MMD on student.
 
 **Open question:** Can KD bypass the capacity bottleneck?
 
-#### Step 1: Train ResNet-50 Teacher (~4-5 hrs)
-
-```bash
-python src/train_kd.py --step teacher
-```
+#### Step 1: Train ResNet-50 Teacher (~2 hrs)
 
 | Task | Status | PV Val Acc | PD 21-cls | Notes |
 |------|--------|------------|-----------|-------|
-| ResNet-50 + transductive LMMD | [ ] | — | — | Expected 35-50% on 21-cls |
+| ResNet-50 + transductive LMMD | [✅] | 89.07% | 25.68% | Best ckpt epoch 18, early stopped epoch 38 |
 
-#### Step 2: Distill to Student (~50-60 min)
+**Key observations:**
+- Val acc oscillated wildly (74–89%) under full LMMD — high variance, no stable convergence
+- Train acc hit 99.96% while val acc degraded — overfitting to PV while LMMD pulled features toward PD
+- **25.68% PD 21-cls is worse than our best small model (28.42%)** — teacher failed to justify itself
+- Two bad choices compounded: transductive protocol + LMMD pseudo-label noise
+- Bugs fixed during this run: patience override order, early stopping gated on `da_weight == 1.0`
 
-```bash
-python src/train_kd.py --step student \
-  --teacher_checkpoint checkpoints/resnet50_teacher_lmmd_best.pth
-```
+#### Step 2: Distill to Student
 
-| Task | Status | PV Val Acc | PD 21-cls | vs best (28.42%) |
-|------|--------|------------|-----------|------------------|
-| ShuffleNetV2 + SimAM + KD | [ ] | — | — | — |
+**Skipped.** Distilling from a teacher that scores 25.68% on PlantDoc (below student baseline of 28.42%) cannot improve the student. KD transfers the teacher's knowledge — if the teacher's cross-domain knowledge is weaker, distillation will hurt or be neutral.
 
-#### Evaluate both after training
+#### Finding
 
-```bash
-python src/evaluate.py \
-  --checkpoint checkpoints/resnet50_teacher_lmmd_best.pth \
-  --dataset plantdoc --pd_split test --overlapping_only --per_class
+| Result | Meaning |
+|--------|---------|
+| Teacher (25M params, transductive LMMD): 25.68% < Student (1.8M, inductive MMD): 28.42% | Larger model + transductive LMMD does NOT outperform smaller model + global MMD |
 
-python src/evaluate.py \
-  --checkpoint checkpoints/shufflenetv2_simam_kd_best.pth \
-  --dataset plantdoc --pd_split test --overlapping_only --per_class
-```
-
-#### Interpretation
-
-| Student result | Meaning |
-|----------------|---------|
-| Student > 28.42% | KD partially overcomes bottleneck |
-| Student ≈ 28.42% | KD no benefit beyond inductive MMD |
-| Student < 28.42% | Bottleneck is fundamental |
+**Root cause:** Parameter count alone does not determine cross-domain performance. Protocol (inductive vs transductive) and loss choice (global MMD vs LMMD) matter more. LMMD pseudo-label noise degrades alignment regardless of model size. Global inductive MMD remains the best DA strategy in this benchmark.
 
 ---
 
-### Phase 3: Paper Updates (No GPU)
+### Phase 3: Paper Updates (No GPU) 🖥️
 
-**Status:** [ ] Not started
+**Status:** [ ] Not started — next up
 
-- [ ] Fill 21-cls column for all Table I rows
-- [ ] Add LMMD row to Table I
-- [ ] Add KD teacher + KD student rows to Table I
-- [ ] Add per-class analysis figure
-- [ ] Update conclusion with actual LMMD/KD outcomes
+- [ ] Fill 21-cls column for all Table I rows (augmentation variants still missing)
+- [ ] Add LMMD row to Table I (failed — note as ablation finding)
+- [ ] Add KD teacher row to Table I (25.68% 21-cls)
+- [ ] Add per-class analysis figure for best model
+- [ ] Update conclusion: global inductive MMD > LMMD > transductive LMMD; param count < protocol choice
 - [ ] Make 21-cls the primary metric column (swap with 27-cls)
 
 ---
@@ -706,9 +700,9 @@ python src/evaluate.py \
 |-------|-----------|--------|
 | Phase 0: batch re-eval | ~$0.30 | — |
 | Phase 1: LMMD | ~$1.00-1.35 | ~$1.00 (2 failed attempts, ~45 min each) |
-| Phase 2: KD+DA (teacher + student) | ~$3.35-4.00 | — |
-| **Total extension** | **~$4.65-5.65** | ~$1.00 so far |
-| **Total project (all days)** | **~$14-16** | ~$11.00 so far |
+| Phase 2: KD+DA (teacher only, student skipped) | ~$3.35-4.00 | ~$1.50 (teacher 2 hrs × $0.74/hr) |
+| **Total extension** | **~$4.65-5.65** | ~$3.50 |
+| **Total project (all days)** | **~$14-16** | ~$14.50 |
 
 ---
 
