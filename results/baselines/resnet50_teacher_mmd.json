@@ -1,0 +1,12 @@
+{
+  "model_name": "resnet50",
+  "use_mmd": true,
+  "use_lmmd": false,
+  "mmd_transductive": false,
+  "parameters": 24576614,
+  "best_val_acc": 97.68103567772764,
+  "total_epochs": 27,
+  "training_time_minutes": 91.78581502834956,
+  "experiment_name": "resnet50_teacher_mmd",
+  "timestamp": "2026-04-19T14:56:23.864309"
+}

@@ -1,0 +1,131 @@
+{
+  "accuracy": 28.415300546448087,
+  "num_samples": 183,
+  "num_skipped": 53,
+  "plantdoc_classes": 27,
+  "mapped_classes": 21,
+  "overlapping_only": true,
+  "per_class": {
+    "Apple Scab Leaf": {
+      "accuracy": 20.0,
+      "count": 10,
+      "correct": 2
+    },
+    "Apple leaf": {
+      "accuracy": 33.33333333333333,
+      "count": 9,
+      "correct": 3
+    },
+    "Apple rust leaf": {
+      "accuracy": 40.0,
+      "count": 10,
+      "correct": 4
+    },
+    "Bell_pepper leaf": {
+      "accuracy": 50.0,
+      "count": 8,
+      "correct": 4
+    },
+    "Bell_pepper leaf spot": {
+      "accuracy": 33.33333333333333,
+      "count": 9,
+      "correct": 3
+    },
+    "Corn Gray leaf spot": {
+      "accuracy": 50.0,
+      "count": 4,
+      "correct": 2
+    },
+    "Corn leaf blight": {
+      "accuracy": 41.66666666666667,
+      "count": 12,
+      "correct": 5
+    },
+    "Corn rust leaf": {
+      "accuracy": 30.0,
+      "count": 10,
+      "correct": 3
+    },
+    "Potato leaf early blight": {
+      "accuracy": 0.0,
+      "count": 8,
+      "correct": 0
+    },
+    "Potato leaf late blight": {
+      "accuracy": 12.5,
+      "count": 8,
+      "correct": 1
+    },
+    "Squash Powdery mildew leaf": {
+      "accuracy": 50.0,
+      "count": 6,
+      "correct": 3
+    },
+    "Tomato Early blight leaf": {
+      "accuracy": 55.55555555555556,
+      "count": 9,
+      "correct": 5
+    },
+    "Tomato Septoria leaf spot": {
+      "accuracy": 27.27272727272727,
+      "count": 11,
+      "correct": 3
+    },
+    "Tomato leaf": {
+      "accuracy": 12.5,
+      "count": 8,
+      "correct": 1
+    },
+    "Tomato leaf bacterial spot": {
+      "accuracy": 0.0,
+      "count": 9,
+      "correct": 0
+    },
+    "Tomato leaf late blight": {
+      "accuracy": 30.0,
+      "count": 10,
+      "correct": 3
+    },
+    "Tomato leaf mosaic virus": {
+      "accuracy": 10.0,
+      "count": 10,
+      "correct": 1
+    },
+    "Tomato leaf yellow virus": {
+      "accuracy": 0.0,
+      "count": 6,
+      "correct": 0
+    },
+    "Tomato mold leaf": {
+      "accuracy": 16.666666666666664,
+      "count": 6,
+      "correct": 1
+    },
+    "grape leaf": {
+      "accuracy": 66.66666666666666,
+      "count": 12,
+      "correct": 8
+    },
+    "grape leaf black rot": {
+      "accuracy": 0.0,
+      "count": 8,
+      "correct": 0
+    }
+  },
+  "note": "Accuracy using overlapping (20) PlantDoc classes",
+  "dataset": "plantdoc_test_overlapping",
+  "checkpoint": "checkpoints/resnet50_teacher_mmd_best.pth",
+  "model_config": {
+    "model_name": "resnet50",
+    "use_simam": false,
+    "use_mmd": true,
+    "use_lmmd": false,
+    "mmd_transductive": false,
+    "mmd_weight": 0.1,
+    "lr": 0.001,
+    "batch_size": 128
+  },
+  "use_tta": false,
+  "experiment_name": "resnet50_teacher_mmd_best_plantdoc_eval_pdtest_overlapping_perclass",
+  "timestamp": "2026-04-19T15:02:03.650213"
+}
