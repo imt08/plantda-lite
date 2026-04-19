@@ -112,6 +112,10 @@ def train_teacher(
     lmmd_warmup_epochs = 5
     lmmd_rampup_epochs = 10
 
+    # Override patience to survive warm-up + ramp-up dip
+    # (global EARLY_STOPPING_PATIENCE=10 is too short)
+    patience = max(patience, 20)
+
     print(f"\nStarting teacher training for {epochs} epochs...")
     print(f"LMMD warm-up: {lmmd_warmup_epochs} epochs CE-only, ramp over {lmmd_rampup_epochs} epochs")
     print("-" * 80)
