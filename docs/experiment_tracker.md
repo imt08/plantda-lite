@@ -611,9 +611,15 @@ Val acc rose cleanly to 99.35% during warm-up (epochs 1-5), then dropped to 93-9
 from epoch 6 onward as LMMD ramped up. Early stopped at epoch 23. Best checkpoint is from
 epoch 3 (pre-LMMD) — essentially equivalent to ShuffleNetV2 + SimAM baseline.
 
-**Root cause:** 1.8M param model lacks capacity to handle noisy pseudo-labels from class-conditional
-alignment. Global MMD (label-free) is more robust at this scale. LMMD requires higher-quality
-pseudo-labels than a 22% PD accuracy model can provide.
+**Root cause (checkpoint bug):** `is_best` tracked global val acc across all epochs, so the
+pre-LMMD warm-up peak (epoch 3, 99.35%) was saved as "best". Once LMMD activated and val acc
+dipped to 93-95%, no LMMD checkpoint was ever saved. Bug fixed in `train.py`: `is_best` is
+now False during warm-up (`da_weight == 0`), so best checkpoint is only saved from LMMD-active
+epochs onward.
+
+**Root cause (model capacity):** 1.8M param model cannot generate pseudo-labels reliable enough
+for class-conditional alignment at ~22% PD accuracy. Global MMD (label-free) is more robust at
+this scale.
 
 **Finding for paper:** LMMD is unsuitable for lightweight models in low-accuracy cross-domain settings.
 Global MMD remains the best DA strategy at this parameter budget.

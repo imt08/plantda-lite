@@ -273,6 +273,9 @@ Our protocol is **stricter** than standard UDA literature:
 > Fixed with: (1) warm-up: 5 epochs CE-only before LMMD activates, (2) ramp-up: linear
 > weight increase over next 10 epochs, (3) single forward pass to unify CE/LMMD gradient graphs.
 > Patience bumped to 20 for LMMD experiments to survive the warm-up plateau.
+> **Checkpoint bug fixed:** `is_best` previously tracked global best across all epochs, so the
+> pre-LMMD warm-up peak (epoch 3) was saved as "best" and no LMMD checkpoint was ever written.
+> Fixed: `is_best = False` during warm-up (`da_weight == 0`); checkpoints only saved once LMMD activates.
 
 See [evaluation_protocol_comparison.md](evaluation_protocol_comparison.md) for comprehensive analysis.
 

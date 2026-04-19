@@ -108,40 +108,54 @@ def train_teacher(
     total_timer = Timer()
     total_timer.start()
 
+    # Warm-up + ramp-up schedule (same as train.py LMMD fix)
+    lmmd_warmup_epochs = 5
+    lmmd_rampup_epochs = 10
+
     print(f"\nStarting teacher training for {epochs} epochs...")
+    print(f"LMMD warm-up: {lmmd_warmup_epochs} epochs CE-only, ramp over {lmmd_rampup_epochs} epochs")
     print("-" * 80)
 
     for epoch in range(1, epochs + 1):
         epoch_timer = Timer()
         epoch_timer.start()
 
+        # DA weight schedule
+        if epoch <= lmmd_warmup_epochs:
+            da_weight = 0.0
+        elif epoch <= lmmd_warmup_epochs + lmmd_rampup_epochs:
+            da_weight = (epoch - lmmd_warmup_epochs) / lmmd_rampup_epochs
+        else:
+            da_weight = 1.0
+
         # Train one epoch
         model.train()
         losses = AverageMeter()
         accs = AverageMeter()
-        target_iter = iter(target_loader)
+        target_iter = iter(target_loader) if da_weight > 0 else None
 
         pbar = tqdm(train_loader, desc=f"  Teacher Ep {epoch}", leave=False, dynamic_ncols=True)
         for images, labels in pbar:
             images = images.to(device)
             labels = labels.to(device)
 
-            outputs = model(images)
+            # Single forward pass: features → classifier (reuse for LMMD)
+            source_feats = model.forward_features(images)
+            outputs = model.classifier(source_feats)
             loss = criterion(outputs, labels)
             acc = accuracy(outputs, labels)[0]
 
-            # LMMD alignment
-            try:
-                target_images, _ = next(target_iter)
-            except StopIteration:
-                target_iter = iter(target_loader)
-                target_images, _ = next(target_iter)
-            target_images = target_images.to(device)
-
-            source_feats = model.forward_features(images)
-            target_feats = model.forward_features(target_images)
-            target_logits = model.classifier(target_feats)
-            loss = loss + lmmd_loss_fn(source_feats, target_feats, labels, target_logits)
+            # LMMD alignment (only after warm-up)
+            if target_iter is not None:
+                try:
+                    target_images, _ = next(target_iter)
+                except StopIteration:
+                    target_iter = iter(target_loader)
+                    target_images, _ = next(target_iter)
+                target_images = target_images.to(device)
+                target_feats = model.forward_features(target_images)
+                target_logits = model.classifier(target_feats)
+                loss = loss + da_weight * lmmd_loss_fn(source_feats, target_feats, labels, target_logits)
 
             optimizer.zero_grad()
             loss.backward()
@@ -172,12 +186,16 @@ def train_teacher(
         current_lr = scheduler.get_last_lr()[0]
         epoch_time = epoch_timer.stop()
 
-        is_best = val_acc > best_val_acc
+        # Only save best after warm-up (same logic as train.py fix)
+        checkpoint_eligible = da_weight > 0
+        is_best = checkpoint_eligible and (val_acc > best_val_acc)
         if is_best:
             best_val_acc = val_acc
 
         logger.log_epoch(epoch, train_loss, train_acc, val_loss, val_acc, current_lr, epoch_time)
         print_epoch_summary(epoch, epochs, train_loss, train_acc, val_loss, val_acc, current_lr, epoch_time, is_best)
+        if da_weight < 1.0:
+            print(f"  [LMMD da_weight={da_weight:.2f}]")
 
         if is_best or epoch % 10 == 0:
             save_checkpoint(

@@ -345,8 +345,10 @@ def train(
 
         epoch_time = epoch_timer.stop()
 
-        # Check if best
-        is_best = val_acc > best_val_acc
+        # Check if best — for LMMD, only consider epochs after warm-up ends
+        # (da_weight > 0 means LMMD has activated; pre-warm-up checkpoints are not valid LMMD results)
+        checkpoint_eligible = (not use_lmmd) or (da_weight > 0)
+        is_best = checkpoint_eligible and (val_acc > best_val_acc)
         if is_best:
             best_val_acc = val_acc
 
