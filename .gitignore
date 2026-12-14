@@ -44,3 +44,7 @@ Thumbs.db
 wandb/
 runs/
 others/
+
+# Papers, receipts and other PDFs (never commit)
+*.pdf
+*.pptx
