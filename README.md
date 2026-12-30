@@ -29,6 +29,10 @@ Fourteen model variants in one pipeline:
 | ResNet-50 + global MMD (inductive), 25M params | 25.00% | 28.42% |
 | ResNet-50 + LMMD (transductive) | | 25.68% |
 
+![Ablation study: PlantDoc accuracy on the 21 overlapping classes for all 14 configurations](results/figures/fig_ablation_bar.png)
+
+*All 14 configurations on the 21 overlapping classes. Global inductive MMD (dark blue) lifts the 1.8M ShuffleNetV2 to 28.42%, which the 25M ResNet-50 matches but does not exceed.*
+
 Findings:
 
 - **Global inductive MMD gives a +5.5-point gain** over the best lightweight baseline (27 classes).
